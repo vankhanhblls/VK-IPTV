@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#111215">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>VK IPTV — Trình phát DASH, HLS, FLV, Xtream &amp; UDP</title>
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='logo.png') }}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <img src="{{ url_for('static', filename='logo.png') }}" alt="VK IPTV" class="brand-logo" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-flex';">
+        <span class="brand-logo-fallback mono" style="display:none" aria-hidden="true">VK</span>
+        <span class="brand-title">VK IPTV</span>
+      </div>
+      <div class="playlist-switcher">
+        <label for="playlistSelect" class="sr-only">Chọn danh sách kênh</label>
+        <select id="playlistSelect" class="select-input" title="Chọn danh sách M3U"></select>
+        <button id="deletePlaylistBtn" class="icon-btn" type="button" title="Xóa danh sách đang chọn" hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18"></path>
+            <path d="M8 6V4h8v2"></path>
+            <path d="M19 6l-1 14H6L5 6"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <label class="proxy-toggle" title="Định tuyến qua Proxy Python để vượt CORS và gắn User-Agent">
+        <input type="checkbox" id="proxyToggle" checked>
+        <span class="toggle-track" aria-hidden="true"></span>
+        <span class="toggle-label">Proxy</span>
+      </label>
+      <button id="openAboutBtn" class="btn-secondary" type="button" title="Thông tin nhà phát triển &amp; Donate">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"></circle>
+          <line x1="12" y1="16" x2="12" y2="12"></line>
+          <line x1="12" y1="8" x2="12.01" y2="8"></line>
+        </svg>
+        <span class="btn-text hide-xs">Donate</span>
+      </button>
+      <button id="openImportBtn" class="btn-primary" type="button">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 5v14"></path>
+          <path d="M5 12h14"></path>
+        </svg>
+        <span class="btn-text">Thêm nguồn</span>
+      </button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="stage" aria-label="Khung phát video">
+      <div class="player-sticky-wrap">
+        <div class="video-frame is-idle" id="videoFrame" tabindex="0">
+          <video id="videoPlayer" playsinline webkit-playsinline preload="auto" autoplay></video>
+
+          <div class="player-hud-top" id="playerHudTop">
+            <div class="hud-channel">
+              <span class="hud-chno mono" id="hudChno">--</span>
+              <span class="hud-name" id="hudName">Chưa chọn kênh</span>
+            </div>
+            <div class="hud-telemetry mono" id="hudTelemetry" hidden>—</div>
+          </div>
+
+          <button type="button" class="center-play-btn" id="centerPlayBtn" aria-label="Phát video" hidden>
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <polygon points="6 4 20 12 6 20 6 4"></polygon>
+            </svg>
+          </button>
+
+          <div class="player-controls" id="playerControls">
+            <div class="seek-row" id="seekRow">
+              <div class="seek-track" id="seekTrack" role="slider" aria-label="Tiến độ phát" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" tabindex="0">
+                <div class="seek-buffered" id="seekBuffered"></div>
+                <div class="seek-played" id="seekPlayed"></div>
+                <div class="seek-thumb" id="seekThumb"></div>
+              </div>
+            </div>
+
+            <div class="controls-bar">
+              <div class="controls-left">
+                <button type="button" class="ctrl-btn" id="playPauseBtn" title="Phát / Tạm dừng (Space)" aria-label="Phát hoặc tạm dừng">
+                  <svg class="icon-play" width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <polygon points="6 4 20 12 6 20 6 4"></polygon>
+                  </svg>
+                  <svg class="icon-pause" width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden>
+                    <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+                    <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+                  </svg>
+                </button>
+
+                <button type="button" class="ctrl-btn" id="prevChBtn" title="Kênh trước (↑)" aria-label="Kênh trước">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="19 20 9 12 19 4 19 20"></polygon>
+                    <line x1="5" y1="19" x2="5" y2="5"></line>
+                  </svg>
+                </button>
+
+                <button type="button" class="ctrl-btn" id="nextChBtn" title="Kênh tiếp theo (↓)" aria-label="Kênh tiếp theo">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="5 4 15 12 5 20 5 4"></polygon>
+                    <line x1="19" y1="5" x2="19" y2="19"></line>
+                  </svg>
+                </button>
+
+                <div class="volume-group">
+                  <button type="button" class="ctrl-btn" id="muteBtn" title="Tắt / Bật tiếng (M)" aria-label="Tắt hoặc bật tiếng">
+                    <svg class="icon-vol-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                      <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                      <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                    </svg>
+                    <svg class="icon-vol-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                      <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                      <line x1="23" y1="9" x2="17" y2="15"></line>
+                      <line x1="17" y1="9" x2="23" y2="15"></line>
+                    </svg>
+                  </button>
+                  <input type="range" id="volumeSlider" class="volume-slider" min="0" max="1" step="0.02" value="1" aria-label="Âm lượng">
+                </div>
+
+                <button type="button" class="live-badge is-at-live" id="liveBadge" title="Nhảy về thời điểm trực tiếp">
+                  <span class="live-dot" aria-hidden="true"></span>
+                  <span id="liveBadgeText">LIVE</span>
+                </button>
+                <span class="time-display mono" id="timeDisplay" hidden>00:00 / 00:00</span>
+              </div>
+
+              <div class="controls-right">
+                <div class="menu-anchor" id="audioMenuAnchor" hidden>
+                  <button type="button" class="ctrl-chip mono" id="audioMenuBtn" aria-haspopup="menu" aria-expanded="false" title="Chọn âm thanh">
+                    <span id="audioBtnLabel">AUD</span>
+                  </button>
+                  <div class="player-popover" id="audioPopover" role="menu" hidden>
+                    <div class="popover-head">
+                      <span>Âm thanh</span>
+                      <button type="button" class="popover-close" data-close-popover aria-label="Đóng">×</button>
+                    </div>
+                    <div class="popover-list" id="audioMenuList"></div>
+                  </div>
+                </div>
+
+                <div class="menu-anchor">
+                  <button type="button" class="ctrl-chip mono" id="qualityMenuBtn" aria-haspopup="menu" aria-expanded="false" title="Chọn chất lượng video">
+                    <span id="qualityBtnLabel">AUTO</span>
+                  </button>
+                  <div class="player-popover" id="qualityPopover" role="menu" hidden>
+                    <div class="popover-head">
+                      <span>Chất lượng phát</span>
+                      <button type="button" class="popover-close" data-close-popover aria-label="Đóng">×</button>
+                    </div>
+                    <div class="popover-list" id="qualityMenuList"></div>
+                  </div>
+                </div>
+
+                <button type="button" class="ctrl-btn hide-xs" id="pipBtn" title="Hình trong hình (PiP)" aria-label="Hình trong hình">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="4" width="20" height="16" rx="2"></rect>
+                    <rect x="12" y="11" width="7" height="6" rx="1"></rect>
+                  </svg>
+                </button>
+
+                <button type="button" class="ctrl-btn" id="fullscreenBtn" title="Toàn màn hình (F)" aria-label="Toàn màn hình">
+                  <svg class="icon-fs-enter" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="15 3 21 3 21 9"></polyline>
+                    <polyline points="9 21 3 21 3 15"></polyline>
+                    <line x1="21" y1="3" x2="14" y2="10"></line>
+                    <line x1="3" y1="21" x2="10" y2="14"></line>
+                  </svg>
+                  <svg class="icon-fs-exit" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+                    <polyline points="4 14 10 14 10 20"></polyline>
+                    <polyline points="20 10 14 10 14 4"></polyline>
+                    <line x1="14" y1="10" x2="21" y2="3"></line>
+                    <line x1="3" y1="21" x2="10" y2="14"></line>
+                  </svg>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-overlay" id="stageOverlay">
+            <div class="overlay-inner" id="overlayContent">
+              <p class="overlay-title">Chọn một kênh để bắt đầu phát</p>
+              <p class="overlay-sub">Hỗ trợ DASH ClearKey, HLS, M3U, FLV, Xtream Codes và UDP/RTP — phát triển bởi Văn Khánh.</p>
+            </div>
+          </div>
+
+          <div class="loading-bar" id="loadingBar" hidden aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="loadingText">Đang mở luồng...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="now-playing">
+        <div class="now-playing-main">
+          <div class="np-meta-row">
+            <span class="chno-pill" id="npChno">--</span>
+            <span class="np-group" id="npGroup">Chưa chọn kênh</span>
+            <span class="status-pill" id="npStatus">Sẵn sàng</span>
+          </div>
+          <h1 class="np-title" id="npTitle">Chưa có kênh đang phát</h1>
+        </div>
+
+        <div class="now-playing-actions">
+          <button id="quickQualityBtn" class="btn-secondary mono" type="button" disabled title="Chọn chất lượng phát">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="4" y1="21" x2="4" y2="14"></line>
+              <line x1="4" y1="10" x2="4" y2="3"></line>
+              <line x1="12" y1="21" x2="12" y2="12"></line>
+              <line x1="12" y1="8" x2="12" y2="3"></line>
+              <line x1="20" y1="21" x2="20" y2="16"></line>
+              <line x1="20" y1="12" x2="20" y2="3"></line>
+            </svg>
+            <span id="quickQualityLabel">AUTO</span>
+          </button>
+
+          <button id="reloadBtn" class="btn-secondary" type="button" disabled title="Tải lại luồng hiện tại">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"></path>
+              <polyline points="21 3 21 9 15 9"></polyline>
+            </svg>
+            <span>Tải lại</span>
+          </button>
+        </div>
+      </div>
+
+      <details class="tech-panel" id="techPanel">
+        <summary class="tech-summary">
+          <span>Thông số luồng &amp; giải mã</span>
+          <span class="tech-quick" id="techQuick">—</span>
+        </summary>
+        <div class="tech-grid" id="techDetails">
+          <div class="tech-item">
+            <span class="tech-label">Định dạng / Engine</span>
+            <span class="tech-value mono" id="techType">—</span>
+          </div>
+          <div class="tech-item">
+            <span class="tech-label">DRM / Khóa</span>
+            <span class="tech-value mono" id="techDrm">—</span>
+          </div>
+          <div class="tech-item">
+            <span class="tech-label">Độ phân giải / Bitrate</span>
+            <span class="tech-value mono" id="techStats">—</span>
+          </div>
+          <div class="tech-item">
+            <span class="tech-label">Thời gian mở kênh</span>
+            <span class="tech-value mono" id="techStartup">—</span>
+          </div>
+          <div class="tech-item tech-item-full">
+            <span class="tech-label">User-Agent</span>
+            <span class="tech-value mono break-all" id="techUa">Mặc định</span>
+          </div>
+          <div class="tech-item tech-item-full">
+            <span class="tech-label">URL nguồn</span>
+            <span class="tech-value mono break-all" id="techUrl">—</span>
+          </div>
+        </div>
+      </details>
+
+      <!-- The thong tin nha phat trien gon gang -->
+      <footer class="dev-strip">
+        <div class="dev-strip-left">
+          <span class="dev-name">Phát triển bởi <strong>Văn Khánh</strong></span>
+          <span class="dev-sep" aria-hidden="true">·</span>
+          <a href="tel:0325456250" class="dev-link mono">Zalo / Tel: 0325456250</a>
+        </div>
+        <button type="button" class="dev-donate-btn" id="footerDonateBtn">Ủng hộ · MB Bank 0325456250</button>
+      </footer>
+    </section>
+
+    <aside class="channel-rail" aria-label="Danh sách kênh">
+      <div class="rail-header">
+        <div class="search-wrap">
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8"></circle>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+          </svg>
+          <input type="search" id="searchInput" class="search-input" placeholder="Tìm tên kênh, số kênh..." autocomplete="off">
+        </div>
+        <div class="group-bar" id="groupBar" role="tablist" aria-label="Nhóm kênh"></div>
+      </div>
+
+      <div class="rail-subheader">
+        <span id="channelCount">0 kênh</span>
+        <span class="rail-hint">DASH · HLS · FLV · UDP · Xtream</span>
+      </div>
+
+      <ul class="channel-list" id="channelList" role="listbox" aria-label="Kênh truyền hình"></ul>
+    </aside>
+  </main>
+
+  <div class="sheet-backdrop" id="sheetBackdrop" hidden></div>
+
+  <!-- Hop thoai Them nguon phat: M3U / Xtream / Tep / URL -->
+  <dialog class="modal" id="importModal" aria-labelledby="importModalTitle">
+    <div class="modal-head">
+      <h2 id="importModalTitle">Thêm nguồn phát IPTV</h2>
+      <button type="button" class="icon-btn" id="closeImportBtn" aria-label="Đóng">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="modal-tabs" role="tablist">
+      <button type="button" class="tab-btn active" data-tab="paste" role="tab" aria-selected="true">Dán M3U / UDP / Key</button>
+      <button type="button" class="tab-btn" data-tab="xtream" role="tab" aria-selected="false">Xtream Codes</button>
+      <button type="button" class="tab-btn" data-tab="file" role="tab" aria-selected="false">Tệp .m3u</button>
+      <button type="button" class="tab-btn" data-tab="url" role="tab" aria-selected="false">URL M3U</button>
+    </div>
+
+    <form id="importForm" class="modal-body">
+      <div class="field">
+        <label for="playlistNameInput">Tên danh sách</label>
+        <input type="text" id="playlistNameInput" class="text-input" placeholder="Ví dụ: the-thao-xtream" value="custom">
+      </div>
+
+      <div class="tab-panel" id="tab-paste">
+        <div class="field">
+          <label for="m3uTextInput">Hỗ trợ M3U (#EXTINF/#KODIPROP), rút gọn (Tên + URL + kid:key), FLV và UDP/RTP</label>
+          <textarea id="m3uTextInput" class="textarea-input mono" rows="8" placeholder="#EXTINF:-1 group-title=&quot;UDP&quot;, VTV1 HD&#10;udp://@239.1.1.1:5000&#10;&#10;TringSport 1&#10;https://.../playlist.mpd&#10;0e5905e42d8546fb80754e4141d6834f:cabec9d6320c1842211cf318c20dee4b"></textarea>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-xtream" hidden>
+        <div class="field">
+          <label for="xtreamServerInput">Địa chỉ Server Xtream Codes</label>
+          <input type="url" id="xtreamServerInput" class="text-input" placeholder="http://domain.com:8080">
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="xtreamUserInput">Username</label>
+            <input type="text" id="xtreamUserInput" class="text-input" placeholder="username">
+          </div>
+          <div class="field">
+            <label for="xtreamPassInput">Password</label>
+            <input type="text" id="xtreamPassInput" class="text-input" placeholder="password">
+          </div>
+        </div>
+        <div class="field">
+          <label for="xtreamFormatSelect">Định dạng luồng</label>
+          <select id="xtreamFormatSelect" class="select-input">
+            <option value="m3u8">HLS (.m3u8 — khuyên dùng cho Web &amp; TV)</option>
+            <option value="ts">MPEG-TS (.ts — độ trễ thấp)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-file" hidden>
+        <div class="field">
+          <label for="m3uFileInput">Chọn tệp .m3u hoặc .m3u8 từ máy</label>
+          <input type="file" id="m3uFileInput" class="file-input" accept=".m3u,.m3u8,.txt">
+        </div>
+      </div>
+
+      <div class="tab-panel" id="tab-url" hidden>
+        <div class="field">
+          <label for="m3uUrlInput">Đường dẫn URL tới tệp M3U/M3U8</label>
+          <input type="url" id="m3uUrlInput" class="text-input" placeholder="https://example.com/playlist.m3u">
+        </div>
+      </div>
+
+      <p class="form-error" id="importError" role="alert" hidden></p>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-secondary" id="cancelImportBtn">Hủy</button>
+        <button type="submit" class="btn-primary" id="submitImportBtn">Lưu và mở danh sách</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Hop thoai Thong tin Nha phat trien & Donate -->
+  <dialog class="modal" id="aboutModal" aria-labelledby="aboutModalTitle">
+    <div class="modal-head">
+      <h2 id="aboutModalTitle">Nhà phát triển &amp; Ủng hộ</h2>
+      <button type="button" class="icon-btn" id="closeAboutBtn" aria-label="Đóng">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    </div>
+
+    <div class="modal-body about-body">
+      <div class="about-brand-row">
+        <img src="{{ url_for('static', filename='logo.png') }}" alt="VK IPTV" class="about-logo" onerror="this.style.display='none';">
+        <div>
+          <div class="about-app-name">VK IPTV</div>
+          <div class="about-app-sub">DASH ClearKey · HLS · M3U · FLV · Xtream · UDP</div>
+        </div>
+      </div>
+
+      <div class="info-card">
+        <div class="info-row">
+          <span class="info-label">Nhà phát triển</span>
+          <strong class="info-val">Văn Khánh</strong>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Zalo / Điện thoại</span>
+          <div class="info-val-actions">
+            <span class="mono">0325456250</span>
+            <a href="https://zalo.me/0325456250" target="_blank" rel="noopener" class="chip-link">Mở Zalo</a>
+            <a href="tel:0325456250" class="chip-link">Gọi</a>
+          </div>
+        </div>
+        <div class="info-row">
+          <span class="info-label">Donate (MB Bank)</span>
+          <div class="info-val-actions">
+            <span class="mono">0325456250</span>
+            <button type="button" class="chip-link" id="copyStkBtn">Sao chép STK</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="qr-box">
+        <img src="https://img.vietqr.io/image/MB-0325456250-compact2.png?accountName=VAN%20KHANH&addInfo=Ung%20ho%20VK%20IPTV" alt="Mã QR MB Bank Văn Khánh 0325456250" class="qr-img" loading="lazy">
+        <p class="qr-caption">Quét mã VietQR — MB Bank · 0325456250 · Văn Khánh</p>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/shaka-player@4.11.2/dist/shaka-player.compiled.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
+  <script src="{{ url_for('static', filename='player.js') }}"></script>
+</body>
+</html>
