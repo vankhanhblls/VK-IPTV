@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "VK-IPTV"
+rootProject.name = "Xem-TV"
 include(":app")

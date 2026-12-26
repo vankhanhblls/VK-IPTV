@@ -1,4 +1,4 @@
-name: Build VK IPTV Android TV APK
+name: Build Xem TV Android TV APK
 
 on:
   push:
@@ -33,24 +33,27 @@ jobs:
 
       - name: Rename APK
         run: |
-          cp android-tv-app/app/build/outputs/apk/release/app-release.apk VK-IPTV-AndroidTV.apk
+          cp android-tv-app/app/build/outputs/apk/release/app-release.apk XemTV-AndroidTV.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VK-IPTV-AndroidTV-APK
-          path: VK-IPTV-AndroidTV.apk
+          name: XemTV-AndroidTV-APK
+          path: XemTV-AndroidTV.apk
           retention-days: 30
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: VK IPTV — Android TV & Mobile APK
+          name: Xem TV v2.0 — Android TV & Mobile APK
           body: |
-            Bản cài đặt **VK IPTV** (Android TV + Điện thoại Android) tự động build từ mã nguồn.
+            Bản cài đặt **Xem TV** (Android TV + Điện thoại Android) tự động build từ mã nguồn.
+            - **Tự động cập nhật danh sách kênh** khi mở ứng dụng
+            - **Hiển thị hàng kênh nổi bật ra màn hình chính Android TV** (kèm giao diện lưới thẻ logo 16:9)
+            - **Chuyển kênh nhanh bằng nút Lên / Xuống** trên điều khiển TV kèm bảng thông tin tự ẩn sau 4 giây
+            - **Màn hình thông tin nhà phát triển** khi khởi động
             - Hỗ trợ: **DASH ClearKey, HLS, M3U/M3U8, FLV, Xtream Codes, UDP/RTP Multicast**
-            - Tương thích hoàn toàn **điều khiển từ xa Android TV (D-Pad)**
             - Nhà phát triển: **Văn Khánh** · Zalo/Tel: `0325456250` · Donate MB Bank: `0325456250`
-          files: VK-IPTV-AndroidTV.apk
+          files: XemTV-AndroidTV.apk
           make_latest: true

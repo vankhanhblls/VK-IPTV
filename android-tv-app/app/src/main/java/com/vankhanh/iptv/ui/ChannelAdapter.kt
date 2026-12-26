@@ -38,8 +38,21 @@ class ChannelAdapter(
             ch.licenseType == "clearkey" -> "CK"
             else -> ch.streamType.uppercase().take(4)
         }
+
+        ImageLoader.loadChannelLogo(
+            url = ch.logo,
+            fallbackLabel = ch.name,
+            imageView = holder.binding.imgChannelLogo,
+            fallbackView = holder.binding.txtLogoFallback
+        )
+
         holder.binding.root.isSelected = ch.id == activeId
         holder.binding.root.setOnClickListener { onSelect(ch) }
+        holder.binding.root.setOnFocusChangeListener { v, hasFocus ->
+            val scale = if (hasFocus) 1.06f else 1.0f
+            v.animate().scaleX(scale).scaleY(scale).setDuration(130).start()
+            v.elevation = if (hasFocus) 12f else 0f
+        }
     }
 
     override fun getItemCount(): Int = items.size

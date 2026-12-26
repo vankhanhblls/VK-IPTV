@@ -3,6 +3,7 @@ package com.vankhanh.iptv
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -20,6 +21,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.vankhanh.iptv.data.PlaylistStore
 import com.vankhanh.iptv.data.XtreamClient
@@ -28,14 +30,22 @@ import com.vankhanh.iptv.databinding.DialogAboutBinding
 import com.vankhanh.iptv.databinding.DialogAddSourceBinding
 import com.vankhanh.iptv.model.Channel
 import com.vankhanh.iptv.player.PlayerEngine
+import com.vankhanh.iptv.tv.HomeChannelPublisher
 import com.vankhanh.iptv.ui.ChannelAdapter
 import com.vankhanh.iptv.ui.GroupAdapter
+import com.vankhanh.iptv.ui.ImageLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @OptIn(UnstableApi::class)
 class MainActivity : AppCompatActivity() {
@@ -53,12 +63,26 @@ class MainActivity : AppCompatActivity() {
     private var filteredChannels: List<Channel> = emptyList()
     private var activeGroup: String = "ALL"
     private var activeChannel: Channel? = null
+    private var pendingDeepLinkChannelId: String? = null
+
+    private var splashFinished: Boolean = false
     private var loadStartMs: Long = 0L
     private var lastBackPressMs: Long = 0L
+
+    private val hideZapBannerRunnable = Runnable {
+        binding.zapInfoBanner.visibility = View.GONE
+    }
 
     private val hideOsdRunnable = Runnable {
         if (binding.osdBar.visibility == View.VISIBLE && engine.player.isPlaying) {
             binding.osdBar.visibility = View.GONE
+        }
+    }
+
+    private val clockTickRunnable = object : Runnable {
+        override fun run() {
+            updateClockViews()
+            uiHandler.postDelayed(this, 15_000L)
         }
     }
 
@@ -72,11 +96,86 @@ class MainActivity : AppCompatActivity() {
         engine = PlayerEngine(this)
         binding.playerView.player = engine.player
 
+        pendingDeepLinkChannelId = extractChannelIdFromIntent(intent)
+
         setupRecyclerViews()
         setupPlayerListeners()
         setupButtons()
+        updateClockViews()
+        uiHandler.post(clockTickRunnable)
 
-        loadChannels(store.loadActiveChannels(), autoPlayFirst = true)
+        // Khoi dong: Hien bang thong tin nha phat trien vai giay + tu dong cap nhat danh sach song song
+        startSplashAndAutoUpdate()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val deepId = extractChannelIdFromIntent(intent)
+        if (!deepId.isNullOrBlank()) {
+            if (splashFinished && allChannels.isNotEmpty()) {
+                val target = allChannels.firstOrNull { it.id == deepId }
+                if (target != null) {
+                    hideDrawer()
+                    tuneChannel(target)
+                }
+            } else {
+                pendingDeepLinkChannelId = deepId
+            }
+        }
+    }
+
+    private fun extractChannelIdFromIntent(intent: Intent?): String? {
+        val data = intent?.data ?: return null
+        if (data.scheme == "xemtv" && data.host == "play") {
+            return data.getQueryParameter("id")
+        }
+        return null
+    }
+
+    private fun startSplashAndAutoUpdate() {
+        splashFinished = false
+        binding.splashOverlay.visibility = View.VISIBLE
+        binding.splashStatus.text = "Đang tự động cập nhật danh sách kênh..."
+
+        scope.launch {
+            val syncDoneMessage = java.util.concurrent.atomic.AtomicReference<String?>(null)
+
+            val refreshJob = async(Dispatchers.IO) {
+                val result = store.autoRefreshPlaylist()
+                HomeChannelPublisher.sync(applicationContext, result.channels)
+                syncDoneMessage.set(result.message)
+                result
+            }
+
+            // Hien bang thong tin nha phat trien 4 giay truoc khi vao xem
+            for (sec in 4 downTo 1) {
+                binding.splashCountdown.text = "Vào xem sau ${sec}s..."
+                syncDoneMessage.get()?.let { binding.splashStatus.text = it }
+                delay(1000L)
+            }
+
+            val result = refreshJob.await()
+            binding.splashStatus.text = result.message
+            splashFinished = true
+            binding.splashOverlay.visibility = View.GONE
+
+            val targetId = pendingDeepLinkChannelId
+            pendingDeepLinkChannelId = null
+            loadChannels(result.channels, preferredChannelId = targetId)
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) enableImmersiveFullscreen()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (splashFinished && activeChannel != null && !engine.player.isPlaying) {
+            engine.player.play()
+        }
     }
 
     private fun enableImmersiveFullscreen() {
@@ -85,6 +184,26 @@ class MainActivity : AppCompatActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
         controller.systemBarsBehavior =
             WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    private fun updateClockViews() {
+        val now = Date()
+        val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
+        val cal = Calendar.getInstance()
+        val dayName = when (cal.get(Calendar.DAY_OF_WEEK)) {
+            Calendar.SUNDAY -> "CN"
+            Calendar.MONDAY -> "Th 2"
+            Calendar.TUESDAY -> "Th 3"
+            Calendar.WEDNESDAY -> "Th 4"
+            Calendar.THURSDAY -> "Th 5"
+            Calendar.FRIDAY -> "Th 6"
+            Calendar.SATURDAY -> "Th 7"
+            else -> ""
+        }
+        val dateStr = "$dayName, ${SimpleDateFormat("dd/MM/yyyy", Locale.getDefault()).format(now)}"
+        binding.homeClockTime.text = timeStr
+        binding.homeClockDate.text = dateStr
+        binding.zapClock.text = timeStr
     }
 
     private fun setupRecyclerViews() {
@@ -97,10 +216,16 @@ class MainActivity : AppCompatActivity() {
         binding.groupRecyclerView.adapter = groupAdapter
 
         channelAdapter = ChannelAdapter { channel ->
-            tuneChannel(channel)
             hideDrawer()
+            tuneChannel(channel)
         }
-        binding.channelRecyclerView.layoutManager = LinearLayoutManager(this)
+        val screenDpWidth = resources.configuration.screenWidthDp
+        val spanCount = when {
+            screenDpWidth >= 840 -> 4
+            screenDpWidth >= 560 -> 3
+            else -> 2
+        }
+        binding.channelRecyclerView.layoutManager = GridLayoutManager(this, spanCount)
         binding.channelRecyclerView.adapter = channelAdapter
     }
 
@@ -116,12 +241,9 @@ class MainActivity : AppCompatActivity() {
                         binding.loadingOverlay.visibility = View.GONE
                         binding.errorOverlay.visibility = View.GONE
                         val sec = ((SystemClock.elapsedRealtime() - loadStartMs) / 1000f)
-                        updateOsdTelemetry(sec)
+                        updateTelemetry(sec)
                     }
-                    Player.STATE_ENDED -> {
-                        binding.loadingOverlay.visibility = View.GONE
-                    }
-                    Player.STATE_IDLE -> {
+                    Player.STATE_ENDED, Player.STATE_IDLE -> {
                         binding.loadingOverlay.visibility = View.GONE
                     }
                 }
@@ -133,7 +255,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                updateOsdTelemetry(null)
+                updateTelemetry(null)
             }
 
             override fun onPlayerError(error: PlaybackException) {
@@ -151,6 +273,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun setupButtons() {
         binding.playerView.setOnClickListener {
+            if (!splashFinished) return@setOnClickListener
             if (binding.channelDrawer.visibility == View.VISIBLE) {
                 hideDrawer()
             } else if (binding.osdBar.visibility == View.VISIBLE) {
@@ -160,6 +283,7 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        binding.btnDrawerSync.setOnClickListener { triggerManualSync() }
         binding.btnDrawerAdd.setOnClickListener { showAddSourceDialog() }
         binding.btnDrawerAbout.setOnClickListener { showAboutDialog() }
 
@@ -174,6 +298,7 @@ class MainActivity : AppCompatActivity() {
             activeChannel?.let { tuneChannel(it) }
             scheduleHideOsd()
         }
+        binding.btnOsdSync.setOnClickListener { triggerManualSync() }
         binding.btnOsdAddSource.setOnClickListener { showAddSourceDialog() }
         binding.btnOsdAbout.setOnClickListener { showAboutDialog() }
 
@@ -186,13 +311,33 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadChannels(channels: List<Channel>, autoPlayFirst: Boolean) {
+    private fun triggerManualSync() {
+        Toast.makeText(this, "Đang cập nhật danh sách kênh...", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                val r = store.autoRefreshPlaylist()
+                HomeChannelPublisher.sync(applicationContext, r.channels)
+                r
+            }
+            Toast.makeText(this@MainActivity, res.message, Toast.LENGTH_SHORT).show()
+            if (res.channels.isNotEmpty()) {
+                loadChannels(res.channels, preferredChannelId = activeChannel?.id)
+            }
+        }
+    }
+
+    private fun loadChannels(channels: List<Channel>, preferredChannelId: String? = null) {
         allChannels = channels
         activeGroup = "ALL"
         applyFilter()
-        if (autoPlayFirst && channels.isNotEmpty()) {
-            tuneChannel(channels.first())
+        if (channels.isNotEmpty()) {
+            val target = if (!preferredChannelId.isNullOrBlank()) {
+                channels.firstOrNull { it.id == preferredChannelId } ?: channels.first()
+            } else {
+                channels.first()
+            }
             hideDrawer()
+            tuneChannel(target)
         } else {
             showDrawer()
         }
@@ -209,6 +354,11 @@ class MainActivity : AppCompatActivity() {
         } else {
             allChannels.filter { it.group == activeGroup }
         }
+        binding.sectionLabel.text = if (activeGroup == "ALL") {
+            "KÊNH NỔI BẬT (${filteredChannels.size})"
+        } else {
+            "${activeGroup.uppercase(Locale.getDefault())} (${filteredChannels.size})"
+        }
         channelAdapter.submit(filteredChannels, activeChannel?.id)
     }
 
@@ -218,16 +368,43 @@ class MainActivity : AppCompatActivity() {
         channelAdapter.setActive(channel.id)
 
         binding.errorOverlay.visibility = View.GONE
+        binding.osdBar.visibility = View.GONE
         binding.loadingOverlay.visibility = View.VISIBLE
         binding.loadingText.text = "Đang mở ${channel.name}..."
 
-        binding.osdChno.text = if (channel.chno.isNotBlank()) "CH ${channel.chno}" else "LIVE"
+        val chTag = if (channel.chno.isNotBlank()) "CH ${channel.chno}" else "LIVE"
+        val techTag = buildString {
+            append(channel.streamType.uppercase(Locale.getDefault()))
+            if (channel.licenseType == "clearkey") append(" · ClearKey")
+        }
+
+        // Cap nhat ca Bang thong tin (Zap Banner) lan thanh OSD
+        binding.zapChno.text = chTag
+        binding.zapGroup.text = channel.group
+        binding.zapTitle.text = channel.name
+        binding.zapTelemetry.text = techTag
+        ImageLoader.loadChannelLogo(
+            url = channel.logo,
+            fallbackLabel = channel.name.take(3).uppercase(Locale.getDefault()),
+            imageView = binding.zapLogoImg,
+            fallbackView = binding.zapLogoFallback
+        )
+
+        binding.osdChno.text = chTag
         binding.osdTitle.text = channel.name
         binding.btnOsdQuality.text = "Chất lượng: AUTO"
-        binding.osdTelemetry.text = channel.streamType.uppercase()
+        binding.osdTelemetry.text = techTag
 
         engine.playChannel(channel)
-        showOsd(requestFocus = false)
+        showZapBannerTemporarily()
+    }
+
+    private fun showZapBannerTemporarily() {
+        updateClockViews()
+        binding.osdBar.visibility = View.GONE
+        binding.zapInfoBanner.visibility = View.VISIBLE
+        uiHandler.removeCallbacks(hideZapBannerRunnable)
+        uiHandler.postDelayed(hideZapBannerRunnable, 4000L)
     }
 
     private fun stepChannel(delta: Int) {
@@ -245,25 +422,29 @@ class MainActivity : AppCompatActivity() {
         binding.btnOsdPlayPause.text = if (engine.player.isPlaying) "Tạm dừng" else "Phát tiếp"
     }
 
-    private fun updateOsdTelemetry(startupSec: Float?) {
+    private fun updateTelemetry(startupSec: Float?) {
         val res = engine.getActiveResolutionSummary()
         val isAuto = !engine.hasManualQualityOverride()
         val shortQuality = res.substringBefore(" ·")
         binding.btnOsdQuality.text = if (isAuto) "Chất lượng: AUTO ($shortQuality)" else "Chất lượng: $shortQuality"
         val speedPart = if (startupSec != null && startupSec in 0.05f..30f) {
-            String.format(" · %.2fs", startupSec)
+            String.format(Locale.US, " · %.2fs", startupSec)
         } else ""
-        binding.osdTelemetry.text = "$res$speedPart"
+        val combined = "$res$speedPart"
+        binding.osdTelemetry.text = combined
+        binding.zapTelemetry.text = combined
     }
 
     private fun showDrawer() {
+        updateClockViews()
         binding.osdBar.visibility = View.GONE
+        binding.zapInfoBanner.visibility = View.GONE
         binding.channelDrawer.visibility = View.VISIBLE
         val idx = filteredChannels.indexOfFirst { it.id == activeChannel?.id }.coerceAtLeast(0)
         binding.channelRecyclerView.scrollToPosition(idx)
         binding.channelRecyclerView.post {
             binding.channelRecyclerView.findViewHolderForAdapterPosition(idx)?.itemView?.requestFocus()
-                ?: binding.btnDrawerAdd.requestFocus()
+                ?: binding.btnDrawerSync.requestFocus()
         }
     }
 
@@ -272,6 +453,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showOsd(requestFocus: Boolean) {
+        binding.zapInfoBanner.visibility = View.GONE
         binding.osdBar.visibility = View.VISIBLE
         if (requestFocus) {
             binding.btnOsdQuality.requestFocus()
@@ -281,7 +463,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun scheduleHideOsd() {
         uiHandler.removeCallbacks(hideOsdRunnable)
-        uiHandler.postDelayed(hideOsdRunnable, 4800L)
+        uiHandler.postDelayed(hideOsdRunnable, 5000L)
     }
 
     private fun showQualityDialog() {
@@ -302,7 +484,7 @@ class MainActivity : AppCompatActivity() {
                     engine.selectQuality(chosen)
                     Toast.makeText(this, "Đã chọn: ${chosen.label}", Toast.LENGTH_SHORT).show()
                 }
-                updateOsdTelemetry(null)
+                updateTelemetry(null)
                 dialog.dismiss()
                 scheduleHideOsd()
             }
@@ -362,10 +544,11 @@ class MainActivity : AppCompatActivity() {
             scope.launch {
                 val res = withContext(Dispatchers.IO) { runCatching { XtreamClient.httpGet(url) } }
                 res.onSuccess { raw ->
-                    runCatching { store.saveCustomPlaylist(raw) }
+                    runCatching { store.saveFromM3uUrl(url, raw) }
                         .onSuccess { list ->
-                            Toast.makeText(this@MainActivity, "Đã nạp ${list.size} kênh.", Toast.LENGTH_SHORT).show()
-                            loadChannels(list, autoPlayFirst = true)
+                            withContext(Dispatchers.IO) { HomeChannelPublisher.sync(applicationContext, list) }
+                            Toast.makeText(this@MainActivity, "Đã nạp ${list.size} kênh (tự cập nhật khi mở app).", Toast.LENGTH_SHORT).show()
+                            loadChannels(list)
                             dialog.dismiss()
                         }
                         .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
@@ -389,10 +572,11 @@ class MainActivity : AppCompatActivity() {
                     runCatching { XtreamClient.fetchAsM3u(server, user, pass, "m3u8") }
                 }
                 res.onSuccess { m3u ->
-                    runCatching { store.saveCustomPlaylist(m3u) }
+                    runCatching { store.saveFromXtream(server, user, pass, "m3u8", m3u) }
                         .onSuccess { list ->
+                            withContext(Dispatchers.IO) { HomeChannelPublisher.sync(applicationContext, list) }
                             Toast.makeText(this@MainActivity, "Xtream: đã nạp ${list.size} kênh!", Toast.LENGTH_SHORT).show()
-                            loadChannels(list, autoPlayFirst = true)
+                            loadChannels(list)
                             dialog.dismiss()
                         }
                         .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
@@ -408,10 +592,11 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Hãy dán nội dung M3U, UDP hoặc link + key.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            runCatching { store.saveCustomPlaylist(raw) }
+            runCatching { store.saveRawPaste(raw) }
                 .onSuccess { list ->
+                    scope.launch(Dispatchers.IO) { HomeChannelPublisher.sync(applicationContext, list) }
                     Toast.makeText(this, "Đã lưu ${list.size} kênh.", Toast.LENGTH_SHORT).show()
-                    loadChannels(list, autoPlayFirst = true)
+                    loadChannels(list)
                     dialog.dismiss()
                 }
                 .onFailure { Toast.makeText(this, it.message, Toast.LENGTH_LONG).show() }
@@ -419,8 +604,9 @@ class MainActivity : AppCompatActivity() {
 
         dBinding.btnResetDefault.setOnClickListener {
             val list = store.resetToDefault()
+            scope.launch(Dispatchers.IO) { HomeChannelPublisher.sync(applicationContext, list) }
             Toast.makeText(this, "Đã khôi phục ${list.size} kênh mặc định.", Toast.LENGTH_SHORT).show()
-            loadChannels(list, autoPlayFirst = true)
+            loadChannels(list)
             dialog.dismiss()
         }
 
@@ -429,6 +615,14 @@ class MainActivity : AppCompatActivity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
+            // Trong luc hien bang thong tin nha phat trien khoi dong: chan nut dieu huong de hien du thoi gian
+            if (!splashFinished) {
+                if (event.keyCode == KeyEvent.KEYCODE_BACK) {
+                    finish()
+                }
+                return true
+            }
+
             val drawerOpen = binding.channelDrawer.visibility == View.VISIBLE
             val osdOpen = binding.osdBar.visibility == View.VISIBLE
             val errorOpen = binding.errorOverlay.visibility == View.VISIBLE
@@ -445,29 +639,35 @@ class MainActivity : AppCompatActivity() {
                         binding.osdBar.visibility = View.GONE
                         return true
                     }
+                    if (binding.zapInfoBanner.visibility == View.VISIBLE) {
+                        binding.zapInfoBanner.visibility = View.GONE
+                        return true
+                    }
                     val now = SystemClock.elapsedRealtime()
                     if (now - lastBackPressMs < 2000L) {
                         finish()
                     } else {
                         lastBackPressMs = now
-                        Toast.makeText(this, "Bấm Quay lại lần nữa để thoát VK IPTV", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "Bấm Quay lại lần nữa để thoát Xem TV", Toast.LENGTH_SHORT).show()
                     }
                     return true
                 }
 
                 KeyEvent.KEYCODE_CHANNEL_UP -> {
+                    hideDrawer()
                     stepChannel(-1)
                     return true
                 }
 
                 KeyEvent.KEYCODE_CHANNEL_DOWN -> {
+                    hideDrawer()
                     stepChannel(1)
                     return true
                 }
 
                 KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                     if (engine.player.isPlaying) engine.player.pause() else engine.player.play()
-                    showOsd(requestFocus = false)
+                    showZapBannerTemporarily()
                     return true
                 }
 
@@ -477,23 +677,36 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // Dieu khien nhanh khi dang xem toan man hinh (Drawer & OSD dang an)
+            // Khi OSD dang mo: bam LEN / XUONG cung chuyen kenh ngay (giong remote TV that)
+            if (osdOpen && !drawerOpen && !errorOpen) {
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                    stepChannel(-1)
+                    return true
+                }
+                if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+                    stepChannel(1)
+                    return true
+                }
+            }
+
+            // Khi dang xem toan man hinh (ke ca khi zapInfoBanner dang hien):
+            // Bam LEN / XUONG chuyen kenh lien tuc khong bi chan, hien bang thong tin 4 giay!
             if (!drawerOpen && !osdOpen && !errorOpen) {
                 when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        showDrawer()
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        showQualityDialog()
-                        return true
-                    }
                     KeyEvent.KEYCODE_DPAD_UP -> {
                         stepChannel(-1)
                         return true
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
                         stepChannel(1)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        showDrawer()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        showQualityDialog()
                         return true
                     }
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> {
