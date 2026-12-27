@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
@@ -19,7 +20,9 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.trackselection.DefaultTrackSelector
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.ts.DefaultTsPayloadReaderFactory
+import com.vankhanh.iptv.data.SettingsManager
 import com.vankhanh.iptv.model.Channel
+import java.util.Locale
 
 data class QualityOption(
     val label: String,
@@ -38,34 +41,51 @@ data class AudioOption(
 )
 
 @OptIn(UnstableApi::class)
-class PlayerEngine(private val context: Context) {
+class PlayerEngine(
+    private val context: Context,
+    private val settings: SettingsManager
+) {
     companion object {
         private const val DEFAULT_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     }
 
-    val trackSelector = DefaultTrackSelector(context).apply {
-        parameters = buildUponParameters()
-            .setAllowVideoMixedMimeTypeAdaptiveness(true)
-            .setAllowAudioMixedMimeTypeAdaptiveness(true)
-            .build()
-    }
+    lateinit var trackSelector: DefaultTrackSelector
+        private set
 
-    val player: ExoPlayer
+    lateinit var player: ExoPlayer
+        private set
 
     init {
+        buildPlayerInstance()
+    }
+
+    private fun buildPlayerInstance() {
+        trackSelector = DefaultTrackSelector(context).apply {
+            parameters = buildUponParameters()
+                .setAllowVideoMixedMimeTypeAdaptiveness(true)
+                .setAllowAudioMixedMimeTypeAdaptiveness(true)
+                .build()
+        }
+
+        val extMode = if (settings.decoderMode == SettingsManager.DECODER_COMPAT) {
+            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER
+        } else {
+            DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON
+        }
+
         val renderersFactory = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
+            .setExtensionRendererMode(extMode)
 
-        // Giam buffer khoi chay xuong 500ms de mo kenh nhanh tren Android TV & di dong
+        val (minBuf, maxBuf, playBuf, rebuf) = when (settings.bufferProfile) {
+            SettingsManager.BUFFER_BALANCED -> intArrayOf(4000, 20000, 1500, 2500)
+            SettingsManager.BUFFER_STABLE -> intArrayOf(8000, 30000, 3000, 4500)
+            else -> intArrayOf(1500, 12000, 500, 1000)
+        }
+
         val loadControl = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(
-                /* minBufferMs = */ 1500,
-                /* maxBufferMs = */ 12000,
-                /* bufferForPlaybackMs = */ 500,
-                /* bufferForPlaybackAfterRebufferMs = */ 1000
-            )
+            .setBufferDurationsMs(minBuf, maxBuf, playBuf, rebuf)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -76,8 +96,15 @@ class PlayerEngine(private val context: Context) {
         player.playWhenReady = true
     }
 
+    fun rebuildPlayer(listener: Player.Listener): ExoPlayer {
+        player.removeListener(listener)
+        player.release()
+        buildPlayerInstance()
+        player.addListener(listener)
+        return player
+    }
+
     fun playChannel(channel: Channel) {
-        // Dat lai chon chat luong ve Tu dong moi khi chuyen kenh
         trackSelector.parameters = trackSelector.buildUponParameters()
             .clearOverridesOfType(C.TRACK_TYPE_VIDEO)
             .build()
@@ -90,7 +117,7 @@ class PlayerEngine(private val context: Context) {
 
     private fun buildMediaSource(channel: Channel): MediaSource {
         val url = channel.url.trim()
-        val lower = url.lowercase()
+        val lower = url.lowercase(Locale.ROOT)
 
         if (lower.startsWith("udp://") || lower.startsWith("rtp://")) {
             val udpFactory = MulticastUdpDataSource.Factory(context)
@@ -153,7 +180,6 @@ class PlayerEngine(private val context: Context) {
                     .createMediaSource(mediaItem)
             }
             else -> {
-                // Ho tro FLV, MPEG-TS (.ts), MP4, MKV bang DefaultExtractorsFactory cua Media3
                 val extractors = DefaultExtractorsFactory()
                     .setTsExtractorFlags(DefaultTsPayloadReaderFactory.FLAG_ALLOW_NON_IDR_KEYFRAMES)
                 ProgressiveMediaSource.Factory(httpFactory, extractors)
@@ -171,7 +197,7 @@ class PlayerEngine(private val context: Context) {
                 val fmt = group.getTrackFormat(i)
                 val h = fmt.height
                 if (h <= 0) continue
-                val mbps = if (fmt.bitrate > 0) String.format(" · %.1f Mbps", fmt.bitrate / 1_000_000f) else ""
+                val mbps = if (fmt.bitrate > 0) String.format(Locale.US, " · %.1f Mbps", fmt.bitrate / 1_000_000f) else ""
                 val fps = if (fmt.frameRate >= 45f) " · ${fmt.frameRate.toInt()}fps" else ""
                 result.add(
                     QualityOption(
@@ -211,7 +237,7 @@ class PlayerEngine(private val context: Context) {
             for (i in 0 until group.length) {
                 if (!group.isTrackSupported(i)) continue
                 val fmt = group.getTrackFormat(i)
-                val lang = (fmt.language ?: fmt.label ?: "Kênh tiếng ${result.size + 1}").uppercase()
+                val lang = (fmt.language ?: fmt.label ?: "Kênh tiếng ${result.size + 1}").uppercase(Locale.ROOT)
                 val ch = if (fmt.channelCount > 0) " (${fmt.channelCount}ch)" else ""
                 result.add(
                     AudioOption(
@@ -235,8 +261,34 @@ class PlayerEngine(private val context: Context) {
     fun getActiveResolutionSummary(): String {
         val fmt = player.videoFormat ?: return "AUTO"
         val h = fmt.height
-        val mbps = if (fmt.bitrate > 0) String.format(" · %.1f Mbps", fmt.bitrate / 1_000_000f) else ""
+        val mbps = if (fmt.bitrate > 0) String.format(Locale.US, " · %.1f Mbps", fmt.bitrate / 1_000_000f) else ""
         return if (h > 0) "${h}p$mbps" else "LIVE"
+    }
+
+    fun getDetailedStreamInfo(channel: Channel): String {
+        val vFmt = player.videoFormat
+        val aFmt = player.audioFormat
+        val res = if (vFmt != null && vFmt.width > 0) "${vFmt.width}×${vFmt.height}" else "Đang nhận..."
+        val fps = if (vFmt != null && vFmt.frameRate > 0f) String.format(Locale.US, "%.1f fps", vFmt.frameRate) else "—"
+        val vCodec = vFmt?.sampleMimeType ?: "—"
+        val vBr = if (vFmt != null && vFmt.bitrate > 0) String.format(Locale.US, "%.2f Mbps", vFmt.bitrate / 1_000_000f) else "—"
+        val aCodec = aFmt?.sampleMimeType ?: "—"
+        val aCh = if (aFmt != null && aFmt.channelCount > 0) "${aFmt.channelCount} kênh · ${aFmt.sampleRate} Hz" else "—"
+        val drm = when {
+            channel.clearKeys.isNotEmpty() -> "ClearKey (${channel.clearKeys.size} khóa)"
+            channel.licenseType.isNotBlank() -> channel.licenseType.uppercase(Locale.ROOT)
+            else -> "Không mã hóa"
+        }
+        return buildString {
+            appendLine("Kênh: ${channel.name} (${channel.chno.ifBlank { "—" }})")
+            appendLine("Nhóm: ${channel.group}")
+            appendLine("Giao thức: ${channel.streamType.uppercase(Locale.ROOT)}  |  DRM: $drm")
+            appendLine("Hình ảnh: $res · $fps · $vBr")
+            appendLine("Video Codec: $vCodec")
+            appendLine("Âm thanh: $aCodec ($aCh)")
+            appendLine("Bộ đệm: ${settings.bufferLabel()}  |  Giải mã: ${settings.decoderLabel()}")
+            append("URL: ${channel.url}")
+        }
     }
 
     fun release() {

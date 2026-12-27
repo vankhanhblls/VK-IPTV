@@ -16,13 +16,73 @@
         app:resize_mode="fit"
         app:use_controller="false" />
 
+    <!-- Dong ho goc phai tuy chon khi xem toan man hinh -->
+    <TextView
+        android:id="@+id/cornerClock"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|end"
+        android:layout_margin="18dp"
+        android:background="#9911141B"
+        android:fontFamily="monospace"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="4dp"
+        android:text="22:30"
+        android:textColor="#E6F4F6FA"
+        android:textSize="15sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <!-- Hop nhap so kenh bang phim so 0-9 tren dieu khien TV -->
+    <LinearLayout
+        android:id="@+id/numericZapBox"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="24dp"
+        android:background="@drawable/bg_channel_card"
+        android:minWidth="190dp"
+        android:orientation="vertical"
+        android:paddingHorizontal="18dp"
+        android:paddingVertical="12dp"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="CHUYỂN KÊNH NHANH"
+            android:textColor="@color/text_muted"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/numericZapDigits"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFamily="monospace"
+            android:text="81"
+            android:textColor="@color/accent"
+            android:textSize="32sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/numericZapPreview"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxWidth="260dp"
+            android:singleLine="true"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
+    </LinearLayout>
+
     <!-- Vong xoay nap du lieu -->
     <LinearLayout
         android:id="@+id/loadingOverlay"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="top|end"
-        android:layout_margin="20dp"
+        android:layout_gravity="top|center_horizontal"
+        android:layout_marginTop="20dp"
         android:background="@drawable/bg_tv_button"
         android:gravity="center_vertical"
         android:orientation="horizontal"
@@ -146,7 +206,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="3dp"
-                android:text="▲ ▼ Chuyển kênh · ◄ Danh sách kênh · ► Chất lượng · OK Tùy chọn"
+                android:text="▲ ▼ Chuyển kênh · 0-9 Nhập số kênh · ◄ Danh sách · ► Chất lượng · OK Menu &amp; Cài đặt"
                 android:textColor="@color/text_muted"
                 android:textSize="11sp" />
         </LinearLayout>
@@ -234,21 +294,34 @@
                     android:layout_height="40dp"
                     android:background="@drawable/bg_tv_button"
                     android:focusable="true"
-                    android:paddingHorizontal="14dp"
+                    android:paddingHorizontal="13dp"
                     android:text="Danh sách kênh"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
 
                 <Button
-                    android:id="@+id/btnOsdPlayPause"
+                    android:id="@+id/btnOsdPrevRecall"
                     android:layout_width="wrap_content"
                     android:layout_height="40dp"
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_tv_button"
                     android:focusable="true"
-                    android:paddingHorizontal="14dp"
-                    android:text="Tạm dừng"
+                    android:paddingHorizontal="13dp"
+                    android:text="Kênh vừa xem"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnOsdFavorite"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_tv_button"
+                    android:focusable="true"
+                    android:paddingHorizontal="13dp"
+                    android:text="☆ Yêu thích"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
@@ -260,8 +333,21 @@
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_tv_button"
                     android:focusable="true"
-                    android:paddingHorizontal="14dp"
+                    android:paddingHorizontal="13dp"
                     android:text="Chất lượng: AUTO"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnOsdAspect"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_tv_button"
+                    android:focusable="true"
+                    android:paddingHorizontal="13dp"
+                    android:text="Tỷ lệ: Fit"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
@@ -273,8 +359,21 @@
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_tv_button"
                     android:focusable="true"
-                    android:paddingHorizontal="14dp"
+                    android:paddingHorizontal="13dp"
                     android:text="Âm thanh"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnOsdPlayPause"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_tv_button"
+                    android:focusable="true"
+                    android:paddingHorizontal="13dp"
+                    android:text="Tạm dừng"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
                     android:textSize="13sp" />
@@ -286,10 +385,36 @@
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_tv_button"
                     android:focusable="true"
-                    android:paddingHorizontal="14dp"
+                    android:paddingHorizontal="13dp"
                     android:text="Tải lại"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnOsdStats"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_tv_button"
+                    android:focusable="true"
+                    android:paddingHorizontal="13dp"
+                    android:text="Thông số"
+                    android:textAllCaps="false"
+                    android:textColor="@color/text_primary"
+                    android:textSize="13sp" />
+
+                <Button
+                    android:id="@+id/btnOsdSettings"
+                    android:layout_width="wrap_content"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_tv_button"
+                    android:focusable="true"
+                    android:paddingHorizontal="13dp"
+                    android:text="Cài đặt"
+                    android:textAllCaps="false"
+                    android:textColor="@color/accent"
                     android:textSize="13sp" />
 
                 <Button
@@ -299,7 +424,7 @@
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_tv_button"
                     android:focusable="true"
-                    android:paddingHorizontal="14dp"
+                    android:paddingHorizontal="13dp"
                     android:text="Cập nhật DS"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
@@ -312,7 +437,7 @@
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_tv_button"
                     android:focusable="true"
-                    android:paddingHorizontal="14dp"
+                    android:paddingHorizontal="13dp"
                     android:text="+ Thêm nguồn"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
@@ -325,7 +450,7 @@
                     android:layout_marginStart="8dp"
                     android:background="@drawable/bg_tv_button"
                     android:focusable="true"
-                    android:paddingHorizontal="14dp"
+                    android:paddingHorizontal="13dp"
                     android:text="Văn Khánh · Donate"
                     android:textAllCaps="false"
                     android:textColor="@color/text_primary"
@@ -334,7 +459,7 @@
         </HorizontalScrollView>
     </LinearLayout>
 
-    <!-- 4. Giao dien danh sach kenh dạng the logo 16:9 (Kenh noi bat) -->
+    <!-- 4. Giao dien danh sach kenh dang the logo 16:9 (Kenh noi bat) -->
     <LinearLayout
         android:id="@+id/channelDrawer"
         android:layout_width="match_parent"
@@ -345,7 +470,6 @@
         android:paddingVertical="22dp"
         android:visibility="gone">
 
-        <!-- Header: Logo Xem TV + Nut thao tac + Dong ho lon ben phai -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -387,12 +511,38 @@
                 android:layout_weight="1" />
 
             <Button
-                android:id="@+id/btnDrawerSync"
+                android:id="@+id/btnDrawerSearch"
                 android:layout_width="wrap_content"
                 android:layout_height="38dp"
                 android:background="@drawable/bg_tv_button"
                 android:focusable="true"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="11dp"
+                android:text="Tìm kênh"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnDrawerSettings"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_tv_button"
+                android:focusable="true"
+                android:paddingHorizontal="11dp"
+                android:text="Cài đặt"
+                android:textAllCaps="false"
+                android:textColor="@color/accent"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/btnDrawerSync"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_tv_button"
+                android:focusable="true"
+                android:paddingHorizontal="11dp"
                 android:text="Cập nhật"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
@@ -402,11 +552,11 @@
                 android:id="@+id/btnDrawerAdd"
                 android:layout_width="wrap_content"
                 android:layout_height="38dp"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
                 android:background="@drawable/bg_tv_button"
                 android:focusable="true"
-                android:paddingHorizontal="12dp"
-                android:text="+ Thêm nguồn"
+                android:paddingHorizontal="11dp"
+                android:text="+ Nguồn"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
                 android:textSize="12sp" />
@@ -415,10 +565,10 @@
                 android:id="@+id/btnDrawerAbout"
                 android:layout_width="wrap_content"
                 android:layout_height="38dp"
-                android:layout_marginStart="8dp"
+                android:layout_marginStart="6dp"
                 android:background="@drawable/bg_tv_button"
                 android:focusable="true"
-                android:paddingHorizontal="12dp"
+                android:paddingHorizontal="11dp"
                 android:text="Donate"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary"
@@ -427,7 +577,7 @@
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="20dp"
+                android:layout_marginStart="16dp"
                 android:gravity="end"
                 android:orientation="vertical">
 
@@ -438,7 +588,7 @@
                     android:fontFamily="monospace"
                     android:text="22:30"
                     android:textColor="@color/text_primary"
-                    android:textSize="28sp"
+                    android:textSize="26sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -451,30 +601,43 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Thanh loc nhom kenh -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/groupRecyclerView"
             android:layout_width="match_parent"
             android:layout_height="44dp"
-            android:layout_marginTop="16dp"
+            android:layout_marginTop="14dp"
             android:clipToPadding="false" />
 
-        <TextView
-            android:id="@+id/sectionLabel"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="KÊNH NỔI BẬT"
-            android:textColor="@color/text_secondary"
-            android:textSize="13sp"
-            android:textStyle="bold" />
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <!-- Luoi the kenh logo 16:9 lon giong giao dien TV -->
+            <TextView
+                android:id="@+id/sectionLabel"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="KÊNH NỔI BẬT"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Giữ OK trên kênh để thêm/bỏ ★ Yêu thích"
+                android:textColor="@color/text_muted"
+                android:textSize="11sp" />
+        </LinearLayout>
+
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/channelRecyclerView"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="8dp"
             android:layout_weight="1"
             android:clipToPadding="false"
             android:paddingBottom="12dp" />
@@ -483,12 +646,12 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="4dp"
-            android:text="Xem TV · DASH ClearKey · HLS · FLV · Xtream · UDP · Donate MB Bank: 0325456250 (Văn Khánh)"
+            android:text="Xem TV v3.0 · DASH ClearKey · HLS · FLV · Xtream · UDP · Donate MB Bank: 0325456250 (Văn Khánh)"
             android:textColor="@color/text_muted"
             android:textSize="11sp" />
     </LinearLayout>
 
-    <!-- 5. Thong bao loi phat -->
+    <!-- 5. Thong bao loi phat (kem dem nguoc tu ket noi lai) -->
     <LinearLayout
         android:id="@+id/errorOverlay"
         android:layout_width="match_parent"
@@ -514,7 +677,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:gravity="center"
-            android:maxWidth="520dp"
+            android:maxWidth="540dp"
             android:textColor="@color/text_secondary"
             android:textSize="14sp" />
 
@@ -531,7 +694,7 @@
                 android:background="@drawable/bg_tv_button"
                 android:focusable="true"
                 android:paddingHorizontal="20dp"
-                android:text="Thử tải lại"
+                android:text="Thử tải lại ngay"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary" />
 
