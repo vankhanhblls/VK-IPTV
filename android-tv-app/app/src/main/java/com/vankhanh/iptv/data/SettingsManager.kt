@@ -128,19 +128,19 @@ class SettingsManager(context: Context) {
     }
 
     fun aspectLabel(): String = when (aspectMode) {
-        ASPECT_ZOOM -> "Đầy màn hình (Zoom)"
-        ASPECT_STRETCH -> "Kéo giãn (Fill)"
-        else -> "Vừa khung (Fit)"
+        ASPECT_ZOOM -> "Phóng đầy màn hình"
+        ASPECT_STRETCH -> "Kéo vừa màn hình"
+        else -> "Khung hình gốc"
     }
 
     fun decoderLabel(): String = when (decoderMode) {
-        DECODER_COMPAT -> "Tương thích (Fallback)"
-        else -> "Phần cứng (Nhanh)"
+        DECODER_COMPAT -> "Tương thích cao"
+        else -> "Tự động (Tối ưu TV)"
     }
 
     fun bufferLabel(): String = when (bufferProfile) {
-        BUFFER_BALANCED -> "Cân bằng (1.5s)"
-        BUFFER_STABLE -> "Ổn định mạng yếu (3.0s)"
-        else -> "Siêu nhanh (0.5s)"
+        BUFFER_BALANCED -> "Cân bằng mượt mà"
+        BUFFER_STABLE -> "Chống giật (Mạng yếu)"
+        else -> "Mở kênh siêu nhanh"
     }
 }

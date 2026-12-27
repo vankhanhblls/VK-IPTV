@@ -10,10 +10,11 @@
         android:orientation="vertical"
         android:padding="18dp">
 
+        <!-- MUC 1: NHAP TU LINK M3U -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="1. Nhập từ URL M3U / M3U8"
+            android:text="1. Tải danh sách từ đường dẫn mạng (Link M3U / TXT)"
             android:textColor="@color/text_primary"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -24,7 +25,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:background="@drawable/bg_tv_button"
-            android:hint="https://example.com/playlist.m3u"
+            android:hint="https://example.com/danh-sach.m3u"
             android:inputType="textUri"
             android:padding="10dp"
             android:textColor="@color/text_primary"
@@ -38,7 +39,7 @@
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_tv_button"
             android:focusable="true"
-            android:text="Tải danh sách từ URL"
+            android:text="Tải danh sách từ đường dẫn"
             android:textAllCaps="false"
             android:textColor="@color/text_primary" />
 
@@ -48,10 +49,11 @@
             android:layout_marginVertical="14dp"
             android:background="@color/border" />
 
+        <!-- MUC 2: DANG NHAP TAI KHOAN XTREAM -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="2. Đăng nhập Xtream Codes API"
+            android:text="2. Đăng nhập tài khoản truyền hình (Xtream)"
             android:textColor="@color/text_primary"
             android:textSize="14sp"
             android:textStyle="bold" />
@@ -62,7 +64,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:background="@drawable/bg_tv_button"
-            android:hint="http://server.com:8080"
+            android:hint="Địa chỉ máy chủ (vd: http://server.com:8080)"
             android:inputType="textUri"
             android:padding="10dp"
             android:textColor="@color/text_primary"
@@ -75,7 +77,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:background="@drawable/bg_tv_button"
-            android:hint="Username"
+            android:hint="Tên đăng nhập"
             android:inputType="text"
             android:padding="10dp"
             android:textColor="@color/text_primary"
@@ -88,7 +90,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:background="@drawable/bg_tv_button"
-            android:hint="Password"
+            android:hint="Mật khẩu"
             android:inputType="textPassword"
             android:padding="10dp"
             android:textColor="@color/text_primary"
@@ -102,7 +104,7 @@
             android:layout_marginTop="8dp"
             android:background="@drawable/bg_tv_button"
             android:focusable="true"
-            android:text="Kết nối Xtream Codes"
+            android:text="Đăng nhập &amp; tải danh sách kênh"
             android:textAllCaps="false"
             android:textColor="@color/text_primary" />
 
@@ -112,22 +114,75 @@
             android:layout_marginVertical="14dp"
             android:background="@color/border" />
 
+        <!-- MUC 3: DOC FILE .TXT / .M3U TU USB, BO NHO TV HOAC GUI TU DIEN THOAI -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="3. Mở nhanh 1 luồng (HLS / DASH / FLV / UDP) hoặc dán M3U"
-            android:textColor="@color/text_primary"
+            android:text="3. Mở tệp danh sách (.txt / .m3u) từ USB, TV hoặc gửi từ điện thoại"
+            android:textColor="@color/accent"
             android:textSize="14sp"
             android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="Rất tiện cho TV không cần gõ phím: chép tệp .txt/.m3u vào USB, thư mục Download hoặc gửi trực tiếp từ điện thoại cùng Wi-Fi."
+            android:textColor="@color/text_secondary"
+            android:textSize="12sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnPickTxtFile"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_tv_button"
+                android:focusable="true"
+                android:text="Chọn tệp .txt / .m3u"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+
+            <Button
+                android:id="@+id/btnScanLocalTxt"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_tv_button"
+                android:focusable="true"
+                android:text="Quét Download / USB"
+                android:textAllCaps="false"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp" />
+        </LinearLayout>
+
+        <Button
+            android:id="@+id/btnWifiSend"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_tv_button"
+            android:focusable="true"
+            android:text="Nhận tệp .txt / .m3u từ điện thoại qua Wi-Fi"
+            android:textAllCaps="false"
+            android:textColor="@color/accent"
+            android:textSize="13sp" />
 
         <EditText
             android:id="@+id/edtRawM3u"
             android:layout_width="match_parent"
-            android:layout_height="96dp"
-            android:layout_marginTop="6dp"
+            android:layout_height="88dp"
+            android:layout_marginTop="10dp"
             android:background="@drawable/bg_tv_button"
             android:gravity="top|start"
-            android:hint="Dán M3U, udp://@239.1.1.1:5000, .flv hoặc Tên + URL + kid:key"
+            android:hint="Hoặc dán trực tiếp nội dung danh sách kênh tại đây..."
             android:inputType="textMultiLine"
             android:padding="10dp"
             android:textColor="@color/text_primary"
@@ -147,7 +202,7 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_tv_button"
                 android:focusable="true"
-                android:text="Lưu &amp; mở"
+                android:text="Lưu &amp; mở danh sách đã dán"
                 android:textAllCaps="false"
                 android:textColor="@color/text_primary" />
 

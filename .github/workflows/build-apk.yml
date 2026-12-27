@@ -46,15 +46,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-apk
-          name: Xem TV v3.0 — Android TV & Mobile APK
+          name: Xem TV v4.0 — Android TV & Mobile APK
           body: |
-            Bản cài đặt **Xem TV v3.0** (Android TV + Điện thoại Android) tối ưu trọn vẹn cho điều khiển từ xa TV:
-            - **Menu Cài đặt đầy đủ** hỗ trợ 100% phím điều khiển TV (tự mở khi bật TV, tự phát kênh cuối cùng, thời gian bảng thông tin, tỷ lệ khung hình, độ đệm Buffer, giải mã phần cứng/tương thích, tự kết nối lại, đồng hồ góc màn hình, đảo chiều nút ▲/▼, hẹn giờ tắt)
-            - **Tự động mở Xem TV khi bật TV** (`BootReceiver`) & **tự phát kênh cuối cùng trước khi tắt**
-            - **Tự động cập nhật danh sách kênh** khi mở ứng dụng + hiển thị bảng thông tin nhà phát triển
-            - **Tính năng riêng cho remote TV**: nhập phím số `0–9` chuyển kênh trực tiếp (`00` quay lại kênh vừa xem), kênh yêu thích `★`, tìm kiếm kênh, tỷ lệ khung hình Fit/Zoom/Fill, tự kết nối lại khi mất tín hiệu, xem thông số Codec/FPS
-            - **Hiển thị hàng kênh nổi bật ra màn hình chính Android TV** + lưới thẻ logo 16:9
-            - Hỗ trợ: **DASH ClearKey, HLS, M3U/M3U8, FLV, Xtream Codes, UDP/RTP Multicast**
-            - Nhà phát triển: **Văn Khánh** · Zalo/Tel: `0325456250` · Donate MB Bank: `0325456250`
+            Bản cài đặt **Xem TV v4.0** (Android TV + Điện thoại Android) với giao diện thân thiện và thao tác cực dễ bằng điều khiển Tivi:
+            - **Mục thêm danh sách số 3 nâng cấp mạnh**: Đọc trực tiếp tệp **`.txt` / `.m3u` / `.m3u8`** từ USB hoặc thư mục Download (hỗ trợ cả định dạng `Tên kênh,URL` / `#genre#`), kèm chức năng **Gửi tệp từ điện thoại lên TV qua Wi-Fi** không cần gõ phím trên TV
+            - **Hiển thị thông tin tác giả & mã QR MB Bank** ngay trên màn hình khởi động, thanh OSD khi bấm `OK` và mục Thông tin & Ủng hộ
+            - **Ngôn ngữ & giao diện thân thiện người dùng** (Full HD / HD / Tự động ổn định, Khung hình gốc / Phóng đầy, Tắt tiếng nhanh, Thông báo dễ hiểu)
+            - **Menu Cài đặt đầy đủ cho TV**: Tự mở khi bật Tivi, tự mở lại kênh cuối cùng trước khi tắt, tự cập nhật danh sách kênh, hẹn giờ tắt, đảo chiều nút `▲/▼`, đồng hồ góc màn hình, tự kết nối lại khi mất tín hiệu
+            - **Hiển thị hàng kênh nổi bật ra màn hình chính Android TV** + lưới thẻ logo 16:9 + nhập phím số `0–9` đổi kênh (`00` quay lại kênh vừa xem) + Kênh yêu thích `★`
+            - Nhà phát triển: **Văn Khánh** · Zalo/ĐT: `0325456250` · Ủng hộ MB Bank: `0325456250`
           files: XemTV-AndroidTV.apk
           make_latest: true

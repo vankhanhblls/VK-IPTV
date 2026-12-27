@@ -44,10 +44,7 @@ class ChannelAdapter(
         holder.binding.txtChno.text = if (isFav) "★ ${ch.chno.ifBlank { "${position + 1}" }}" else ch.chno.ifBlank { "${position + 1}" }
         holder.binding.txtChannelName.text = ch.name
         holder.binding.txtChannelGroup.text = ch.group
-        holder.binding.txtChannelBadge.text = when {
-            ch.licenseType == "clearkey" -> "CK"
-            else -> ch.streamType.uppercase(Locale.ROOT).take(4)
-        }
+        holder.binding.txtChannelBadge.text = if (isFav) "YÊU THÍCH" else "TRỰC TIẾP"
 
         ImageLoader.loadChannelLogo(
             url = ch.logo,

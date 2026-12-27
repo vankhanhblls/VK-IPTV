@@ -2,6 +2,7 @@ package com.vankhanh.iptv.data
 
 import android.content.Context
 import com.vankhanh.iptv.model.Channel
+import com.vankhanh.iptv.security.AppGuard
 import java.io.File
 
 data class RefreshResult(
@@ -12,9 +13,6 @@ data class RefreshResult(
 
 class PlaylistStore(private val context: Context) {
     companion object {
-        const val DEFAULT_REMOTE_M3U =
-            "https://raw.githubusercontent.com/vankhanhblls/VK-IPTV/main/playlists/default.m3u"
-
         private const val PREFS_NAME = "xemtv_source_prefs"
         private const val KEY_SOURCE_TYPE = "source_type"
         private const val KEY_M3U_URL = "m3u_url"
@@ -72,7 +70,7 @@ class PlaylistStore(private val context: Context) {
                 return RefreshResult(local, false, "Đã nạp ${local.size} kênh đã lưu")
             }
             else -> {
-                runCatching { XtreamClient.httpGet(DEFAULT_REMOTE_M3U) }
+                runCatching { XtreamClient.httpGet(AppGuard.defaultRemoteUrl()) }
             }
         }
 

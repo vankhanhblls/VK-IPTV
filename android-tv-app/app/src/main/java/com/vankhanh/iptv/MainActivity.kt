@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -15,6 +16,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.EditText
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.OptIn
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -31,6 +33,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import com.vankhanh.iptv.data.PlaylistStore
 import com.vankhanh.iptv.data.RefreshResult
 import com.vankhanh.iptv.data.SettingsManager
+import com.vankhanh.iptv.data.WifiUploadServer
 import com.vankhanh.iptv.data.XtreamClient
 import com.vankhanh.iptv.databinding.ActivityMainBinding
 import com.vankhanh.iptv.databinding.DialogAboutBinding
@@ -38,6 +41,7 @@ import com.vankhanh.iptv.databinding.DialogAddSourceBinding
 import com.vankhanh.iptv.databinding.DialogSettingsBinding
 import com.vankhanh.iptv.model.Channel
 import com.vankhanh.iptv.player.PlayerEngine
+import com.vankhanh.iptv.security.AppGuard
 import com.vankhanh.iptv.tv.HomeChannelPublisher
 import com.vankhanh.iptv.ui.ChannelAdapter
 import com.vankhanh.iptv.ui.GroupAdapter
@@ -50,6 +54,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -83,15 +88,25 @@ class MainActivity : AppCompatActivity() {
     private var activeChannel: Channel? = null
     private var previousChannel: Channel? = null
     private var pendingDeepLinkChannelId: String? = null
+    private var activeAddSourceDialog: AlertDialog? = null
+    private var wifiUploadServer: WifiUploadServer? = null
 
     private var splashFinished: Boolean = false
-    private var loadStartMs: Long = 0L
     private var lastBackPressMs: Long = 0L
     private var reconnectAttempts: Int = 0
     private var sleepMinutesRemaining: Int = 0
+    private var isMuted: Boolean = false
 
-    // Bo dem nhap so kenh bang phim 0-9 tren dieu khien TV
     private val numericBuffer = StringBuilder()
+
+    // Trinh chon tep .txt / .m3u / .m3u8 tu USB hoac bo nho TV
+    private val pickLocalFileLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            importFromContentUri(uri)
+        }
+    }
 
     private val hideZapBannerRunnable = Runnable {
         binding.zapInfoBanner.visibility = View.GONE
@@ -118,7 +133,7 @@ class MainActivity : AppCompatActivity() {
 
     private val sleepTimerRunnable = Runnable {
         sleepMinutesRemaining = 0
-        Toast.makeText(this, "Hết hẹn giờ tắt — Xem TV đang đóng.", Toast.LENGTH_LONG).show()
+        Toast.makeText(this, "Đã hết hẹn giờ — Xem TV đang tự tắt.", Toast.LENGTH_LONG).show()
         engine.player.pause()
         finish()
     }
@@ -132,6 +147,11 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!AppGuard.verifyIntegrity(this)) {
+            finish()
+            return
+        }
+
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         enableImmersiveFullscreen()
@@ -141,6 +161,7 @@ class MainActivity : AppCompatActivity() {
         engine = PlayerEngine(this, settings)
         binding.playerView.player = engine.player
 
+        bindDeveloperCredits()
         applyVisualSettings()
         pendingDeepLinkChannelId = extractChannelIdFromIntent(intent)
 
@@ -151,6 +172,18 @@ class MainActivity : AppCompatActivity() {
         uiHandler.post(clockTickRunnable)
 
         startSplashAndAutoUpdate()
+    }
+
+    private fun bindDeveloperCredits() {
+        val dev = AppGuard.devName()
+        val tel = AppGuard.phone()
+        binding.splashDevName.text = "Nhà phát triển: $dev"
+        binding.splashDevPhone.text = "Zalo / Điện thoại: $tel"
+        binding.splashDevBank.text = "Ủng hộ · MB Bank: $tel"
+        binding.osdDevName.text = "Tác giả: $dev"
+        binding.osdDevPhone.text = "Zalo/ĐT: $tel"
+        binding.osdDevBank.text = "Ủng hộ MB: $tel"
+        binding.drawerSubtitle.text = "$dev · Zalo/ĐT: $tel"
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -189,9 +222,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        wifiUploadServer?.stop()
         uiHandler.removeCallbacksAndMessages(null)
         scope.cancel()
-        engine.release()
+        if (::engine.isInitialized) {
+            engine.release()
+        }
         super.onDestroy()
     }
 
@@ -210,9 +246,9 @@ class MainActivity : AppCompatActivity() {
             else -> AspectRatioFrameLayout.RESIZE_MODE_FIT
         }
         binding.btnOsdAspect.text = when (settings.aspectMode) {
-            SettingsManager.ASPECT_ZOOM -> "Tỷ lệ: Zoom"
-            SettingsManager.ASPECT_STRETCH -> "Tỷ lệ: Fill"
-            else -> "Tỷ lệ: Fit"
+            SettingsManager.ASPECT_ZOOM -> "Khung hình: Phóng đầy"
+            SettingsManager.ASPECT_STRETCH -> "Khung hình: Toàn màn"
+            else -> "Khung hình: Gốc"
         }
         binding.cornerClock.visibility = if (settings.showCornerClock && splashFinished) View.VISIBLE else View.GONE
     }
@@ -222,9 +258,9 @@ class MainActivity : AppCompatActivity() {
         binding.splashOverlay.visibility = View.VISIBLE
         binding.cornerClock.visibility = View.GONE
         binding.splashStatus.text = if (settings.autoUpdateOnLaunch) {
-            "Đang tự động cập nhật danh sách kênh..."
+            "Đang tự động cập nhật danh sách kênh mới..."
         } else {
-            "Đang nạp danh sách kênh đã lưu..."
+            "Đang mở danh sách kênh đã lưu..."
         }
 
         scope.launch {
@@ -235,7 +271,7 @@ class MainActivity : AppCompatActivity() {
                     store.autoRefreshPlaylist()
                 } else {
                     val local = store.loadLocalChannels()
-                    RefreshResult(local, false, "Đã nạp ${local.size} kênh đã lưu")
+                    RefreshResult(local, false, "Đã sẵn sàng ${local.size} kênh")
                 }
                 if (settings.syncTvHomeChannels) {
                     HomeChannelPublisher.sync(applicationContext, result.channels)
@@ -244,9 +280,8 @@ class MainActivity : AppCompatActivity() {
                 result
             }
 
-            // Hien bang thong tin nha phat trien 4 giay truoc khi vao xem
             for (sec in 4 downTo 1) {
-                binding.splashCountdown.text = "Vào xem sau ${sec}s..."
+                binding.splashCountdown.text = "Vào xem sau ${sec} giây..."
                 syncDoneMessage.get()?.let { binding.splashStatus.text = it }
                 delay(1000L)
             }
@@ -327,15 +362,14 @@ class MainActivity : AppCompatActivity() {
                 when (playbackState) {
                     Player.STATE_BUFFERING -> {
                         binding.loadingOverlay.visibility = View.VISIBLE
-                        binding.loadingText.text = "Đang mở luồng..."
+                        binding.loadingText.text = "Đang tải tín hiệu kênh..."
                     }
                     Player.STATE_READY -> {
                         reconnectAttempts = 0
                         uiHandler.removeCallbacks(reconnectRunnable)
                         binding.loadingOverlay.visibility = View.GONE
                         binding.errorOverlay.visibility = View.GONE
-                        val sec = ((SystemClock.elapsedRealtime() - loadStartMs) / 1000f)
-                        updateTelemetry(sec)
+                        updateTelemetry()
                     }
                     Player.STATE_ENDED, Player.STATE_IDLE -> {
                         binding.loadingOverlay.visibility = View.GONE
@@ -349,20 +383,18 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onTracksChanged(tracks: Tracks) {
-                updateTelemetry(null)
+                updateTelemetry()
             }
 
             override fun onPlayerError(error: PlaybackException) {
                 binding.loadingOverlay.visibility = View.GONE
-                val detail = error.cause?.localizedMessage
-                    ?: error.localizedMessage
-                    ?: "Luồng đang gián đoạn, sai khóa ClearKey hoặc chặn vùng."
+                val friendlyHint = "Kênh hiện đang tạm gián đoạn tín hiệu hoặc mạng chưa ổn định."
 
                 if (settings.autoReconnect && activeChannel != null && reconnectAttempts < MAX_AUTO_RECONNECT) {
                     reconnectAttempts++
                     binding.errorOverlay.visibility = View.VISIBLE
-                    binding.errorTitle.text = "Mất tín hiệu (${error.errorCodeName})"
-                    binding.errorMessage.text = "$detail\n\nTự động kết nối lại sau 3 giây (lần $reconnectAttempts/$MAX_AUTO_RECONNECT)..."
+                    binding.errorTitle.text = "Tín hiệu kênh đang tạm gián đoạn"
+                    binding.errorMessage.text = "$friendlyHint\nTự động kết nối lại sau 3 giây (lần $reconnectAttempts/$MAX_AUTO_RECONNECT)..."
                     uiHandler.removeCallbacks(reconnectRunnable)
                     uiHandler.postDelayed(reconnectRunnable, 3000L)
                     if (binding.channelDrawer.visibility != View.VISIBLE) {
@@ -370,8 +402,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 } else {
                     binding.errorOverlay.visibility = View.VISIBLE
-                    binding.errorTitle.text = "Không phát được kênh (${error.errorCodeName})"
-                    binding.errorMessage.text = detail
+                    binding.errorTitle.text = "Không thể mở kênh lúc này"
+                    binding.errorMessage.text = "$friendlyHint\nBạn có thể bấm thử mở lại hoặc chọn kênh khác."
                     if (binding.channelDrawer.visibility != View.VISIBLE) {
                         binding.btnErrorRetry.requestFocus()
                     }
@@ -393,14 +425,14 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Nut trong giao dien luoi kenh
+        binding.osdDonateCard.setOnClickListener { showAboutDialog() }
+
         binding.btnDrawerSearch.setOnClickListener { showSearchDialog() }
         binding.btnDrawerSettings.setOnClickListener { showSettingsDialog() }
         binding.btnDrawerSync.setOnClickListener { triggerManualSync() }
         binding.btnDrawerAdd.setOnClickListener { showAddSourceDialog() }
         binding.btnDrawerAbout.setOnClickListener { showAboutDialog() }
 
-        // Nut trong thanh OSD
         binding.btnOsdChannels.setOnClickListener { showDrawer() }
         binding.btnOsdPrevRecall.setOnClickListener { recallPreviousChannel() }
         binding.btnOsdFavorite.setOnClickListener {
@@ -413,6 +445,10 @@ class MainActivity : AppCompatActivity() {
             scheduleHideOsd()
         }
         binding.btnOsdAudio.setOnClickListener { showAudioDialog() }
+        binding.btnOsdMute.setOnClickListener {
+            toggleMute()
+            scheduleHideOsd()
+        }
         binding.btnOsdPlayPause.setOnClickListener {
             if (engine.player.isPlaying) engine.player.pause() else engine.player.play()
             scheduleHideOsd()
@@ -420,7 +456,6 @@ class MainActivity : AppCompatActivity() {
         binding.btnOsdReload.setOnClickListener {
             activeChannel?.let { tuneChannel(it) }
         }
-        binding.btnOsdStats.setOnClickListener { showStreamStatsDialog() }
         binding.btnOsdSettings.setOnClickListener { showSettingsDialog() }
         binding.btnOsdSync.setOnClickListener { triggerManualSync() }
         binding.btnOsdAddSource.setOnClickListener { showAddSourceDialog() }
@@ -438,15 +473,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun toggleMute() {
+        isMuted = !isMuted
+        engine.player.volume = if (isMuted) 0f else 1f
+        binding.btnOsdMute.text = if (isMuted) "Bật tiếng" else "Tắt tiếng"
+        Toast.makeText(this, if (isMuted) "Đã tắt tiếng" else "Đã bật tiếng", Toast.LENGTH_SHORT).show()
+    }
+
     private fun cycleAspectMode() {
         settings.aspectMode = (settings.aspectMode + 1) % 3
         applyVisualSettings()
-        Toast.makeText(this, "Tỷ lệ khung hình: ${settings.aspectLabel()}", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Khung hình: ${settings.aspectLabel()}", Toast.LENGTH_SHORT).show()
     }
 
     private fun toggleChannelFavorite(channel: Channel) {
         val added = settings.toggleFavorite(channel.id)
-        val msg = if (added) "Đã thêm ★ ${channel.name} vào Yêu thích" else "Đã bỏ ${channel.name} khỏi Yêu thích"
+        val msg = if (added) "Đã thêm ★ ${channel.name} vào Kênh yêu thích" else "Đã bỏ ${channel.name} khỏi Kênh yêu thích"
         Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
         syncFavoriteButton()
         applyFilter()
@@ -454,7 +496,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun syncFavoriteButton() {
         val isFav = activeChannel?.let { settings.isFavorite(it.id) } == true
-        binding.btnOsdFavorite.text = if (isFav) "★ Đã thích" else "☆ Yêu thích"
+        binding.btnOsdFavorite.text = if (isFav) "★ Đã yêu thích" else "☆ Yêu thích"
     }
 
     private fun recallPreviousChannel() {
@@ -468,7 +510,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun triggerManualSync() {
-        Toast.makeText(this, "Đang cập nhật danh sách kênh...", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Đang cập nhật danh sách kênh mới...", Toast.LENGTH_SHORT).show()
         scope.launch {
             val res = withContext(Dispatchers.IO) {
                 val r = store.autoRefreshPlaylist()
@@ -500,11 +542,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         var target: Channel? = null
-        // 1. Uu tien kenh duoc bam tu man hinh chinh Android TV (deep-link)
         if (!preferredChannelId.isNullOrBlank()) {
             target = channels.firstOrNull { it.id == preferredChannelId }
         }
-        // 2. Tu phat kenh cuoi cung truoc khi tat (khop theo ID hoac URL phong truong hop cap nhat M3U)
         if (target == null && allowResumeLast && settings.resumeLastChannel) {
             val savedId = settings.lastChannelId
             val savedUrl = settings.lastChannelUrl
@@ -515,7 +555,6 @@ class MainActivity : AppCompatActivity() {
                 target = channels.firstOrNull { it.url == savedUrl }
             }
         }
-        // 3. Mac dinh kenh dau tien
         val finalTarget = target ?: channels.first()
         hideDrawer()
         tuneChannel(finalTarget)
@@ -550,9 +589,9 @@ class MainActivity : AppCompatActivity() {
 
         filteredChannels = list
         binding.sectionLabel.text = when {
-            searchQuery.isNotBlank() -> "KẾT QUẢ TÌM \"$searchQuery\" (${filteredChannels.size})"
-            activeGroup == GROUP_ALL -> "KÊNH NỔI BẬT (${filteredChannels.size})"
-            else -> "${activeGroup.uppercase(Locale.getDefault())} (${filteredChannels.size})"
+            searchQuery.isNotBlank() -> "KẾT QUẢ TÌM \"$searchQuery\" (${filteredChannels.size} kênh)"
+            activeGroup == GROUP_ALL -> "KÊNH NỔI BẬT (${filteredChannels.size} kênh)"
+            else -> "${activeGroup.uppercase(Locale.getDefault())} (${filteredChannels.size} kênh)"
         }
         channelAdapter.submit(filteredChannels, activeChannel?.id, favs)
     }
@@ -566,7 +605,6 @@ class MainActivity : AppCompatActivity() {
 
         reconnectAttempts = 0
         uiHandler.removeCallbacks(reconnectRunnable)
-        loadStartMs = SystemClock.elapsedRealtime()
         channelAdapter.setActive(channel.id)
         syncFavoriteButton()
 
@@ -575,16 +613,12 @@ class MainActivity : AppCompatActivity() {
         binding.loadingOverlay.visibility = View.VISIBLE
         binding.loadingText.text = "Đang mở ${channel.name}..."
 
-        val chTag = if (channel.chno.isNotBlank()) "CH ${channel.chno}" else "LIVE"
-        val techTag = buildString {
-            append(channel.streamType.uppercase(Locale.ROOT))
-            if (channel.licenseType == "clearkey") append(" · ClearKey")
-        }
+        val chTag = if (channel.chno.isNotBlank()) "Kênh ${channel.chno}" else "TRỰC TIẾP"
 
         binding.zapChno.text = chTag
         binding.zapGroup.text = channel.group
         binding.zapTitle.text = if (settings.isFavorite(channel.id)) "★ ${channel.name}" else channel.name
-        binding.zapTelemetry.text = techTag
+        binding.zapTelemetry.text = "Đang phát trực tiếp"
         ImageLoader.loadChannelLogo(
             url = channel.logo,
             fallbackLabel = channel.name.take(3).uppercase(Locale.ROOT),
@@ -594,10 +628,11 @@ class MainActivity : AppCompatActivity() {
 
         binding.osdChno.text = chTag
         binding.osdTitle.text = channel.name
-        binding.btnOsdQuality.text = "Chất lượng: AUTO"
-        binding.osdTelemetry.text = techTag
+        binding.btnOsdQuality.text = "Độ nét: Tự động"
+        binding.osdTelemetry.text = "Đang phát trực tiếp"
 
         engine.playChannel(channel)
+        engine.player.volume = if (isMuted) 0f else 1f
         showZapBannerTemporarily()
     }
 
@@ -622,7 +657,6 @@ class MainActivity : AppCompatActivity() {
         tuneChannel(list[nextIdx])
     }
 
-    /* ---- Chuyen kenh nhanh bang phim so 0-9 tren dieu khien TV ---- */
     private fun handleNumericDigit(digit: Char) {
         if (numericBuffer.length >= 4) numericBuffer.clear()
         numericBuffer.append(digit)
@@ -631,7 +665,11 @@ class MainActivity : AppCompatActivity() {
         val match = findChannelByNumber(typed)
         binding.numericZapBox.visibility = View.VISIBLE
         binding.numericZapDigits.text = typed
-        binding.numericZapPreview.text = match?.name ?: "Không tìm thấy kênh số $typed"
+        binding.numericZapPreview.text = when {
+            typed == "00" -> "Quay lại kênh vừa xem"
+            match != null -> match.name
+            else -> "Chưa thấy kênh số $typed"
+        }
 
         uiHandler.removeCallbacks(commitNumericZapRunnable)
         uiHandler.postDelayed(commitNumericZapRunnable, 1600L)
@@ -643,7 +681,6 @@ class MainActivity : AppCompatActivity() {
         binding.numericZapBox.visibility = View.GONE
         if (typed.isEmpty()) return
 
-        // Bam 00 de quay nhanh ve kenh vua xem truoc do
         if (typed == "00") {
             recallPreviousChannel()
             return
@@ -654,17 +691,14 @@ class MainActivity : AppCompatActivity() {
             hideDrawer()
             tuneChannel(match)
         } else {
-            Toast.makeText(this, "Không có kênh số $typed", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Không tìm thấy kênh số $typed", Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun findChannelByNumber(numStr: String): Channel? {
         if (allChannels.isEmpty()) return null
-        // 1. Khop chinh xac tvg-chno (vd "81", "81.1")
         allChannels.firstOrNull { it.chno.equals(numStr, ignoreCase = true) }?.let { return it }
-        // 2. Khop tien to tvg-chno (vd go "82" -> chon "82.1")
         allChannels.firstOrNull { it.chno.startsWith("$numStr.") }?.let { return it }
-        // 3. Khop so thu tu 1..N trong danh sach
         val idx = numStr.toIntOrNull()
         if (idx != null && idx in 1..allChannels.size) {
             return allChannels[idx - 1]
@@ -676,17 +710,13 @@ class MainActivity : AppCompatActivity() {
         binding.btnOsdPlayPause.text = if (engine.player.isPlaying) "Tạm dừng" else "Phát tiếp"
     }
 
-    private fun updateTelemetry(startupSec: Float?) {
+    private fun updateTelemetry() {
         val res = engine.getActiveResolutionSummary()
         val isAuto = !engine.hasManualQualityOverride()
-        val shortQuality = res.substringBefore(" ·")
-        binding.btnOsdQuality.text = if (isAuto) "Chất lượng: AUTO ($shortQuality)" else "Chất lượng: $shortQuality"
-        val speedPart = if (startupSec != null && startupSec in 0.05f..30f) {
-            String.format(Locale.US, " · %.2fs", startupSec)
-        } else ""
-        val combined = "$res$speedPart"
-        binding.osdTelemetry.text = combined
-        binding.zapTelemetry.text = combined
+        val shortTag = res.substringBefore(" ·")
+        binding.btnOsdQuality.text = if (isAuto) "Độ nét: Tự động ($shortTag)" else "Độ nét: $shortTag"
+        binding.osdTelemetry.text = res
+        binding.zapTelemetry.text = res
     }
 
     private fun showDrawer() {
@@ -718,10 +748,145 @@ class MainActivity : AppCompatActivity() {
 
     private fun scheduleHideOsd() {
         uiHandler.removeCallbacks(hideOsdRunnable)
-        uiHandler.postDelayed(hideOsdRunnable, 5500L)
+        uiHandler.postDelayed(hideOsdRunnable, 6000L)
     }
 
-    /* ---- Menu Cai Dat Day Du (100% dieu khien TV) ---- */
+    /* ---- Doc file .txt / .m3u tu chon tep he thong hoac quet USB / Download ---- */
+    private fun importFromContentUri(uri: Uri) {
+        scope.launch {
+            val res = withContext(Dispatchers.IO) {
+                runCatching {
+                    contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: throw IllegalStateException("Không đọc được nội dung tệp.")
+                }
+            }
+            res.onSuccess { raw ->
+                applyImportedRawList(raw, "Đã nạp thành công từ tệp!")
+            }.onFailure {
+                Toast.makeText(this@MainActivity, "Không đọc được tệp: ${it.message}", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun scanLocalPlaylistFiles() {
+        scope.launch {
+            val foundFiles = withContext(Dispatchers.IO) {
+                val roots = linkedSetOf<File>()
+                runCatching { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS) }
+                    .getOrNull()?.let { roots.add(it) }
+                runCatching { Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS) }
+                    .getOrNull()?.let { roots.add(it) }
+                runCatching { Environment.getExternalStorageDirectory() }
+                    .getOrNull()?.let { roots.add(it) }
+                File("/storage").listFiles()?.forEach { f ->
+                    if (f.isDirectory && f.canRead() && f.name != "self") {
+                        roots.add(f)
+                        File(f, "Download").takeIf { it.isDirectory }?.let { roots.add(it) }
+                    }
+                }
+
+                val results = linkedMapOf<String, File>()
+                for (dir in roots) {
+                    if (!dir.exists() || !dir.isDirectory || !dir.canRead()) continue
+                    dir.listFiles()?.forEach { child ->
+                        if (child.isFile && child.canRead()) {
+                            val low = child.name.lowercase(Locale.ROOT)
+                            if (low.endsWith(".txt") || low.endsWith(".m3u") || low.endsWith(".m3u8")) {
+                                results[child.absolutePath] = child
+                            }
+                        }
+                    }
+                }
+                results.values.sortedByDescending { it.lastModified() }.take(30)
+            }
+
+            if (foundFiles.isEmpty()) {
+                Toast.makeText(
+                    this@MainActivity,
+                    "Chưa thấy tệp .txt / .m3u trong Download hoặc USB. Hãy dùng nút 'Chọn tệp' hoặc 'Nhận qua Wi-Fi'.",
+                    Toast.LENGTH_LONG
+                ).show()
+                return@launch
+            }
+
+            val labels = foundFiles.map { f ->
+                val parentName = f.parentFile?.name ?: ""
+                "${f.name}  ($parentName)"
+            }.toTypedArray()
+
+            AlertDialog.Builder(this@MainActivity)
+                .setTitle("Chọn tệp danh sách (.txt / .m3u)")
+                .setItems(labels) { _, which ->
+                    val chosen = foundFiles[which]
+                    scope.launch {
+                        val content = withContext(Dispatchers.IO) {
+                            runCatching { chosen.readText(Charsets.UTF_8) }
+                        }
+                        content.onSuccess { raw ->
+                            applyImportedRawList(raw, "Đã mở tệp ${chosen.name}!")
+                        }.onFailure {
+                            Toast.makeText(this@MainActivity, "Lỗi đọc tệp: ${it.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+                .setNegativeButton("Đóng", null)
+                .show()
+        }
+    }
+
+    private fun showWifiUploadDialog() {
+        wifiUploadServer?.stop()
+        val server = WifiUploadServer { rawText ->
+            uiHandler.post {
+                applyImportedRawList(rawText, "Đã nhận danh sách từ điện thoại!")
+            }
+        }
+        val address = server.start()
+        if (address == null) {
+            Toast.makeText(this, "Không bật được kết nối Wi-Fi nội bộ. Kiểm tra mạng Wi-Fi trên TV.", Toast.LENGTH_LONG).show()
+            return
+        }
+        wifiUploadServer = server
+
+        val msg = buildString {
+            appendLine("1. Kết nối điện thoại cùng mạng Wi-Fi với Tivi.")
+            appendLine("2. Mở trình duyệt trên điện thoại và gõ địa chỉ:")
+            appendLine()
+            appendLine("    $address")
+            appendLine()
+            append("3. Chọn tệp .txt / .m3u hoặc dán danh sách rồi bấm Gửi — Tivi sẽ tự nhận và mở ngay!")
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle("Nhận danh sách từ điện thoại (Wi-Fi)")
+            .setMessage(msg)
+            .setPositiveButton("Đóng") { _, _ ->
+                wifiUploadServer?.stop()
+                wifiUploadServer = null
+            }
+            .setOnDismissListener {
+                wifiUploadServer?.stop()
+                wifiUploadServer = null
+            }
+            .show()
+    }
+
+    private fun applyImportedRawList(rawText: String, successPrefix: String) {
+        runCatching { store.saveRawPaste(rawText) }
+            .onSuccess { list ->
+                if (settings.syncTvHomeChannels) {
+                    scope.launch(Dispatchers.IO) { HomeChannelPublisher.sync(applicationContext, list) }
+                }
+                Toast.makeText(this, "$successPrefix (${list.size} kênh)", Toast.LENGTH_LONG).show()
+                activeAddSourceDialog?.dismiss()
+                loadChannels(list, allowResumeLast = false)
+            }
+            .onFailure {
+                Toast.makeText(this, it.message ?: "Tệp không có kênh hợp lệ.", Toast.LENGTH_LONG).show()
+            }
+    }
+
+    /* ---- Menu Cai Dat Day Du (100% than thien nguoi dung TV) ---- */
     private fun showSettingsDialog() {
         val d = DialogSettingsBinding.inflate(layoutInflater)
         var engineNeedsRebuild = false
@@ -729,7 +894,7 @@ class MainActivity : AppCompatActivity() {
         fun refreshLabels() {
             d.valAutoBoot.text = if (settings.autoStartOnBoot) "BẬT" else "TẮT"
             val canOverlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this)
-            d.valOverlayPerm.text = if (canOverlay) "ĐÃ CẤP" else "CHƯA CẤP → MỞ"
+            d.valOverlayPerm.text = if (canOverlay) "ĐÃ CẤP" else "BẤM ĐỂ CẤP"
             d.valResumeLast.text = if (settings.resumeLastChannel) "BẬT" else "TẮT"
             d.valAutoUpdate.text = if (settings.autoUpdateOnLaunch) "BẬT" else "TẮT"
             d.valSyncHome.text = if (settings.syncTvHomeChannels) "BẬT" else "TẮT"
@@ -739,8 +904,14 @@ class MainActivity : AppCompatActivity() {
             d.valDecoder.text = settings.decoderLabel()
             d.valReconnect.text = if (settings.autoReconnect) "BẬT" else "TẮT"
             d.valCornerClock.text = if (settings.showCornerClock) "BẬT" else "TẮT"
-            d.valInvertZap.text = if (settings.invertUpDownZap) "▲ Kênh sau / ▼ Kênh trước" else "▲ Kênh trước / ▼ Kênh sau"
-            d.valSleepTimer.text = if (sleepMinutesRemaining > 0) "Còn ${sleepMinutesRemaining} phút" else "TẮT"
+            d.valInvertZap.text = if (settings.invertUpDownZap) "▲ Kênh sau · ▼ Kênh trước" else "▲ Kênh trước · ▼ Kênh sau"
+            d.valSleepTimer.text = when (sleepMinutesRemaining) {
+                0 -> "TẮT"
+                60 -> "1 tiếng"
+                90 -> "1 tiếng 30 phút"
+                120 -> "2 tiếng"
+                else -> "$sleepMinutesRemaining phút"
+            }
             d.valFavCount.text = "${settings.getFavorites().size} kênh"
         }
 
@@ -754,16 +925,12 @@ class MainActivity : AppCompatActivity() {
         d.rowOverlayPerm.setOnClickListener {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                 runCatching {
-                    val intent = Intent(
-                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                        Uri.parse("package:$packageName")
-                    )
-                    startActivity(intent)
+                    startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
                 }.onFailure {
-                    Toast.makeText(this, "Thiết bị không hỗ trợ mục cấp quyền này (vẫn hoạt động bình thường).", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Tivi này không cần cấp thêm quyền riêng.", Toast.LENGTH_SHORT).show()
                 }
             } else {
-                Toast.makeText(this, "Phiên bản Android này không cần cấp thêm quyền.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Tivi này đã hỗ trợ tự mở sẵn.", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -782,7 +949,7 @@ class MainActivity : AppCompatActivity() {
             refreshLabels()
             if (settings.syncTvHomeChannels && allChannels.isNotEmpty()) {
                 scope.launch(Dispatchers.IO) { HomeChannelPublisher.sync(applicationContext, allChannels) }
-                Toast.makeText(this, "Đang đồng bộ hàng kênh ra màn hình chính TV...", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Đang hiển thị hàng kênh nổi bật ra màn hình Tivi...", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -830,8 +997,7 @@ class MainActivity : AppCompatActivity() {
         d.rowSleepTimer.setOnClickListener {
             val steps = listOf(0, 15, 30, 60, 90, 120)
             val idx = steps.indexOf(sleepMinutesRemaining)
-            val next = steps[(idx + 1) % steps.size]
-            setSleepTimer(next)
+            setSleepTimer(steps[(idx + 1) % steps.size])
             refreshLabels()
         }
 
@@ -840,7 +1006,7 @@ class MainActivity : AppCompatActivity() {
             syncFavoriteButton()
             applyFilter()
             refreshLabels()
-            Toast.makeText(this, "Đã xóa danh sách kênh yêu thích.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Đã xóa toàn bộ kênh yêu thích.", Toast.LENGTH_SHORT).show()
         }
 
         d.rowResetSettings.setOnClickListener {
@@ -849,7 +1015,7 @@ class MainActivity : AppCompatActivity() {
             engineNeedsRebuild = true
             applyVisualSettings()
             refreshLabels()
-            Toast.makeText(this, "Đã khôi phục cài đặt mặc định.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Đã khôi phục cài đặt gốc.", Toast.LENGTH_SHORT).show()
         }
 
         val dialog = AlertDialog.Builder(this)
@@ -866,7 +1032,7 @@ class MainActivity : AppCompatActivity() {
                 val newPlayer = engine.rebuildPlayer(playerListener)
                 binding.playerView.player = newPlayer
                 activeChannel?.let { tuneChannel(it) }
-                Toast.makeText(this, "Đã áp dụng cấu hình trình phát mới.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Đã áp dụng cài đặt hình ảnh mới.", Toast.LENGTH_SHORT).show()
             }
         }
         dialog.show()
@@ -877,7 +1043,7 @@ class MainActivity : AppCompatActivity() {
         sleepMinutesRemaining = minutes
         if (minutes > 0) {
             uiHandler.postDelayed(sleepTimerRunnable, minutes * 60_000L)
-            Toast.makeText(this, "Hẹn giờ tắt ứng dụng sau $minutes phút.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Sẽ tự tắt ứng dụng sau $minutes phút.", Toast.LENGTH_SHORT).show()
         } else {
             Toast.makeText(this, "Đã tắt hẹn giờ.", Toast.LENGTH_SHORT).show()
         }
@@ -900,7 +1066,7 @@ class MainActivity : AppCompatActivity() {
                     binding.channelRecyclerView.findViewHolderForAdapterPosition(0)?.itemView?.requestFocus()
                 }
             }
-            .setNeutralButton("Xóa lọc") { _, _ ->
+            .setNeutralButton("Hiện tất cả") { _, _ ->
                 searchQuery = ""
                 applyFilter()
             }
@@ -908,38 +1074,25 @@ class MainActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showStreamStatsDialog() {
-        val ch = activeChannel
-        if (ch == null) {
-            Toast.makeText(this, "Chưa có kênh đang phát.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("Thông số kỹ thuật luồng")
-            .setMessage(engine.getDetailedStreamInfo(ch))
-            .setPositiveButton("Đóng", null)
-            .show()
-    }
-
     private fun showQualityDialog() {
         val qualities = engine.getVideoQualities()
         val isAuto = !engine.hasManualQualityOverride()
-        val labels = mutableListOf("Tự động (ABR - Nhanh nhất)")
+        val labels = mutableListOf("Tự động (Ổn định nhất)")
         qualities.forEach { labels.add(it.label) }
         val checked = if (isAuto) 0 else (qualities.indexOfFirst { it.isSelected } + 1).coerceAtLeast(0)
 
         AlertDialog.Builder(this)
-            .setTitle("Chọn chất lượng phát")
+            .setTitle("Chọn độ nét hình ảnh")
             .setSingleChoiceItems(labels.toTypedArray(), checked) { dialog, which ->
                 if (which == 0) {
                     engine.selectQuality(null)
-                    Toast.makeText(this, "Đã chọn: Tự động (ABR)", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Độ nét: Tự động (Ổn định nhất)", Toast.LENGTH_SHORT).show()
                 } else {
                     val chosen = qualities[which - 1]
                     engine.selectQuality(chosen)
-                    Toast.makeText(this, "Đã chọn: ${chosen.label}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Độ nét: ${chosen.label}", Toast.LENGTH_SHORT).show()
                 }
-                updateTelemetry(null)
+                updateTelemetry()
                 dialog.dismiss()
                 scheduleHideOsd()
             }
@@ -950,7 +1103,7 @@ class MainActivity : AppCompatActivity() {
     private fun showAudioDialog() {
         val tracks = engine.getAudioTracks()
         if (tracks.isEmpty()) {
-            Toast.makeText(this, "Luồng chỉ có 1 kênh âm thanh mặc định.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Kênh chỉ có 1 đường tiếng mặc định.", Toast.LENGTH_SHORT).show()
             return
         }
         val labels = tracks.map { it.label }.toTypedArray()
@@ -970,12 +1123,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun showAboutDialog() {
         val dBinding = DialogAboutBinding.inflate(layoutInflater)
+        dBinding.aboutDevName.text = "Nhà phát triển: ${AppGuard.devName()}"
+        dBinding.aboutDevPhone.text = "Zalo / Điện thoại: ${AppGuard.phone()}"
+        dBinding.aboutDevBank.text = "Ủng hộ · ${AppGuard.bankLine()}"
+
         AlertDialog.Builder(this)
             .setView(dBinding.root)
             .setPositiveButton("Sao chép STK MB Bank") { _, _ ->
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("MB Bank", "0325456250"))
-                Toast.makeText(this, "Đã sao chép STK MB Bank: 0325456250", Toast.LENGTH_SHORT).show()
+                cm.setPrimaryClip(ClipData.newPlainText("MB Bank", AppGuard.phone()))
+                Toast.makeText(this, "Đã sao chép STK MB Bank: ${AppGuard.phone()}", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("Đóng", null)
             .show()
@@ -984,18 +1141,19 @@ class MainActivity : AppCompatActivity() {
     private fun showAddSourceDialog() {
         val dBinding = DialogAddSourceBinding.inflate(layoutInflater)
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Thêm nguồn phát (M3U / Xtream / UDP / FLV)")
+            .setTitle("Thêm danh sách kênh")
             .setView(dBinding.root)
             .setNegativeButton("Đóng", null)
             .create()
+        activeAddSourceDialog = dialog
 
         dBinding.btnLoadUrl.setOnClickListener {
             val url = dBinding.edtM3uUrl.text.toString().trim()
             if (url.isEmpty()) {
-                Toast.makeText(this, "Hãy nhập URL danh sách M3U.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Vui lòng nhập đường dẫn danh sách kênh.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            Toast.makeText(this, "Đang tải M3U...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Đang tải danh sách kênh...", Toast.LENGTH_SHORT).show()
             scope.launch {
                 val res = withContext(Dispatchers.IO) { runCatching { XtreamClient.httpGet(url) } }
                 res.onSuccess { raw ->
@@ -1004,13 +1162,13 @@ class MainActivity : AppCompatActivity() {
                             if (settings.syncTvHomeChannels) {
                                 withContext(Dispatchers.IO) { HomeChannelPublisher.sync(applicationContext, list) }
                             }
-                            Toast.makeText(this@MainActivity, "Đã nạp ${list.size} kênh (tự cập nhật khi mở app).", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, "Đã tải ${list.size} kênh thành công!", Toast.LENGTH_SHORT).show()
                             loadChannels(list, allowResumeLast = false)
                             dialog.dismiss()
                         }
                         .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
                 }.onFailure {
-                    Toast.makeText(this@MainActivity, "Lỗi tải URL: ${it.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Không tải được đường dẫn này, vui lòng kiểm tra lại.", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -1020,10 +1178,10 @@ class MainActivity : AppCompatActivity() {
             val user = dBinding.edtXtreamUser.text.toString().trim()
             val pass = dBinding.edtXtreamPass.text.toString().trim()
             if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
-                Toast.makeText(this, "Nhập đủ Server, Username và Password Xtream.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Vui lòng nhập đủ Máy chủ, Tên đăng nhập và Mật khẩu.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            Toast.makeText(this, "Đang kết nối Xtream Codes...", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Đang đăng nhập và tải danh sách...", Toast.LENGTH_SHORT).show()
             scope.launch {
                 val res = withContext(Dispatchers.IO) {
                     runCatching { XtreamClient.fetchAsM3u(server, user, pass, "m3u8") }
@@ -1034,33 +1192,42 @@ class MainActivity : AppCompatActivity() {
                             if (settings.syncTvHomeChannels) {
                                 withContext(Dispatchers.IO) { HomeChannelPublisher.sync(applicationContext, list) }
                             }
-                            Toast.makeText(this@MainActivity, "Xtream: đã nạp ${list.size} kênh!", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(this@MainActivity, "Đăng nhập thành công — ${list.size} kênh!", Toast.LENGTH_SHORT).show()
                             loadChannels(list, allowResumeLast = false)
                             dialog.dismiss()
                         }
                         .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
                 }.onFailure {
-                    Toast.makeText(this@MainActivity, "Lỗi Xtream: ${it.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Đăng nhập không thành công, vui lòng kiểm tra lại thông tin.", Toast.LENGTH_LONG).show()
                 }
             }
+        }
+
+        // Muc 3: Chon tep .txt / .m3u / .m3u8 tu bo nho hoac USB
+        dBinding.btnPickTxtFile.setOnClickListener {
+            runCatching {
+                pickLocalFileLauncher.launch(arrayOf("text/plain", "audio/x-mpegurl", "application/vnd.apple.mpegurl", "*/*"))
+            }.onFailure {
+                // Mot so TV box cat bo trinh chon tep he thong -> tu chuyen sang quet Download/USB
+                scanLocalPlaylistFiles()
+            }
+        }
+
+        dBinding.btnScanLocalTxt.setOnClickListener {
+            scanLocalPlaylistFiles()
+        }
+
+        dBinding.btnWifiSend.setOnClickListener {
+            showWifiUploadDialog()
         }
 
         dBinding.btnLoadRaw.setOnClickListener {
             val raw = dBinding.edtRawM3u.text.toString().trim()
             if (raw.isEmpty()) {
-                Toast.makeText(this, "Hãy dán nội dung M3U, UDP hoặc link + key.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Vui lòng dán danh sách kênh vào ô trên.", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
-            runCatching { store.saveRawPaste(raw) }
-                .onSuccess { list ->
-                    if (settings.syncTvHomeChannels) {
-                        scope.launch(Dispatchers.IO) { HomeChannelPublisher.sync(applicationContext, list) }
-                    }
-                    Toast.makeText(this, "Đã lưu ${list.size} kênh.", Toast.LENGTH_SHORT).show()
-                    loadChannels(list, allowResumeLast = false)
-                    dialog.dismiss()
-                }
-                .onFailure { Toast.makeText(this, it.message, Toast.LENGTH_LONG).show() }
+            applyImportedRawList(raw, "Đã lưu danh sách kênh!")
         }
 
         dBinding.btnResetDefault.setOnClickListener {
@@ -1073,6 +1240,9 @@ class MainActivity : AppCompatActivity() {
             dialog.dismiss()
         }
 
+        dialog.setOnDismissListener {
+            activeAddSourceDialog = null
+        }
         dialog.show()
     }
 
@@ -1089,7 +1259,6 @@ class MainActivity : AppCompatActivity() {
 
             if (osdOpen) scheduleHideOsd()
 
-            // Ho tro phim so 0-9 tren dieu khien TV de nhap so kenh truc tiep (00 = kenh vua xem)
             if (!drawerOpen && event.keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
                 val digit = ('0' + (event.keyCode - KeyEvent.KEYCODE_0))
                 handleNumericDigit(digit)
@@ -1152,8 +1321,19 @@ class MainActivity : AppCompatActivity() {
                     return true
                 }
 
+                KeyEvent.KEYCODE_VOLUME_MUTE -> {
+                    toggleMute()
+                    return true
+                }
+
                 KeyEvent.KEYCODE_INFO -> {
-                    showStreamStatsDialog()
+                    activeChannel?.let { ch ->
+                        AlertDialog.Builder(this)
+                            .setTitle("Thông tin kênh đang xem")
+                            .setMessage(engine.getDetailedStreamInfo(ch))
+                            .setPositiveButton("Đóng", null)
+                            .show()
+                    }
                     return true
                 }
 
@@ -1178,7 +1358,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // Khi OSD dang mo: bam LEN / XUONG chuyen kenh ngay
             if (osdOpen && !drawerOpen && !errorOpen) {
                 if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP) {
                     stepChannel(upDelta)
@@ -1190,7 +1369,6 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            // Dang xem toan man hinh: LEN/XUONG chuyen kenh + hien bang thong tin; TRAI danh sach; PHAI chat luong; OK menu
             if (!drawerOpen && !osdOpen && !errorOpen) {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_UP -> {

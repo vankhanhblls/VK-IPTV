@@ -197,11 +197,17 @@ class PlayerEngine(
                 val fmt = group.getTrackFormat(i)
                 val h = fmt.height
                 if (h <= 0) continue
-                val mbps = if (fmt.bitrate > 0) String.format(Locale.US, " · %.1f Mbps", fmt.bitrate / 1_000_000f) else ""
-                val fps = if (fmt.frameRate >= 45f) " · ${fmt.frameRate.toInt()}fps" else ""
+                val tier = when {
+                    h >= 2160 -> "4K Siêu nét (${h}p)"
+                    h >= 1080 -> "Full HD (${h}p)"
+                    h >= 720 -> "HD Nét (${h}p)"
+                    h >= 480 -> "Tiêu chuẩn (${h}p)"
+                    else -> "Tiết kiệm mạng (${h}p)"
+                }
+                val fps = if (fmt.frameRate >= 45f) " · Mượt ${fmt.frameRate.toInt()}fps" else ""
                 result.add(
                     QualityOption(
-                        label = "${h}p$fps$mbps",
+                        label = "$tier$fps",
                         height = h,
                         bitrate = fmt.bitrate,
                         group = group,
@@ -259,10 +265,15 @@ class PlayerEngine(
     }
 
     fun getActiveResolutionSummary(): String {
-        val fmt = player.videoFormat ?: return "AUTO"
+        val fmt = player.videoFormat ?: return "Đang phát trực tiếp"
         val h = fmt.height
-        val mbps = if (fmt.bitrate > 0) String.format(Locale.US, " · %.1f Mbps", fmt.bitrate / 1_000_000f) else ""
-        return if (h > 0) "${h}p$mbps" else "LIVE"
+        return when {
+            h >= 2160 -> "4K · ${h}p"
+            h >= 1080 -> "Full HD · ${h}p"
+            h >= 720 -> "HD · ${h}p"
+            h > 0 -> "SD · ${h}p"
+            else -> "Đang phát trực tiếp"
+        }
     }
 
     fun getDetailedStreamInfo(channel: Channel): String {

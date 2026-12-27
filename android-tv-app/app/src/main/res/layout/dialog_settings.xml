@@ -11,11 +11,11 @@
         android:orientation="vertical"
         android:padding="18dp">
 
-        <!-- NHOM 1: KHOI DONG & ANDROID TV -->
+        <!-- NHOM 1: KHOI DONG & TV -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="KHỞI ĐỘNG &amp; ANDROID TV"
+            android:text="KHỞI ĐỘNG &amp; TIVI"
             android:textColor="@color/accent"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -36,7 +36,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Tự động mở Xem TV khi bật TV"
+                android:text="Tự động mở Xem TV khi bật Tivi"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -66,7 +66,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Quyền tự khởi chạy trên nền (Android 10+)"
+                android:text="Cấp quyền mở tự động trên Tivi đời mới"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -95,7 +95,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Tự phát kênh cuối cùng trước khi tắt"
+                android:text="Tự mở lại kênh xem cuối cùng trước khi tắt"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -125,7 +125,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Tự cập nhật danh sách kênh khi mở app"
+                android:text="Tự động cập nhật danh sách kênh mới khi mở"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -155,7 +155,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Hiển thị hàng kênh ra màn hình chính TV"
+                android:text="Hiện hàng kênh nổi bật ngoài màn hình Tivi"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -185,7 +185,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Thời gian hiện bảng thông tin kênh"
+                android:text="Thời gian hiện bảng thông tin khi đổi kênh"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -199,12 +199,12 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- NHOM 2: TRINH PHAT & HINH ANH -->
+        <!-- NHOM 2: HINH ANH & PHAT TRUC TIEP -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="TRÌNH PHÁT &amp; HÌNH ẢNH"
+            android:text="HÌNH ẢNH &amp; PHÁT TRỰC TIẾP"
             android:textColor="@color/accent"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -225,7 +225,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Tỷ lệ khung hình video"
+                android:text="Tỷ lệ khung hình hiển thị"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -233,7 +233,6 @@
                 android:id="@+id/valAspect"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="monospace"
                 android:textColor="@color/accent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -255,7 +254,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Độ đệm khởi chạy (Buffer)"
+                android:text="Tốc độ chuyển kênh &amp; chống giật"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -263,7 +262,6 @@
                 android:id="@+id/valBuffer"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="monospace"
                 android:textColor="@color/accent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -285,7 +283,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Chế độ giải mã video"
+                android:text="Chế độ xử lý hình ảnh"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -293,7 +291,6 @@
                 android:id="@+id/valDecoder"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="monospace"
                 android:textColor="@color/accent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -315,7 +312,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Tự kết nối lại khi mất tín hiệu / gián đoạn"
+                android:text="Tự kết nối lại khi mạng chập chờn"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -345,7 +342,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Hiển thị đồng hồ góc phải khi xem"
+                android:text="Hiện đồng hồ ở góc màn hình khi đang xem"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 
@@ -359,12 +356,12 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- NHOM 3: DIEU KHIEN TV & TIEN ICH -->
+        <!-- NHOM 3: DIEU KHIEN & TIEN ICH -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="ĐIỀU KHIỂN TV &amp; TIỆN ÍCH"
+            android:text="ĐIỀU KHIỂN &amp; TIỆN ÍCH"
             android:textColor="@color/accent"
             android:textSize="12sp"
             android:textStyle="bold" />
@@ -393,7 +390,6 @@
                 android:id="@+id/valInvertZap"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="monospace"
                 android:textColor="@color/accent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
@@ -415,7 +411,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Hẹn giờ tự tắt ứng dụng (Sleep Timer)"
+                android:text="Hẹn giờ tự tắt ứng dụng"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp" />
 

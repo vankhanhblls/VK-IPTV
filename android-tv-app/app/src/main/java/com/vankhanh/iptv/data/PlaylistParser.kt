@@ -15,6 +15,8 @@ object PlaylistParser {
 
     fun parse(rawText: String): List<Channel> {
         if (!rawText.contains("#EXTINF:") && !rawText.contains("#EXTM3U")) {
+            val txtGenre = parseTxtGenreFormat(rawText)
+            if (txtGenre.isNotEmpty()) return txtGenre
             val shorthand = parseShorthandBlocks(rawText)
             if (shorthand.isNotEmpty()) return shorthand
         }
@@ -138,6 +140,68 @@ object PlaylistParser {
             resetPending()
         }
 
+        return channels
+    }
+
+    /**
+     * Ho tro file list .txt dang pho bien:
+     *   Ten Nhom,#genre#
+     *   VTV1 HD,http://.../vtv1.m3u8
+     *   TringSport 1,https://.../playlist.mpd
+     *   0e5905...:cabec9...
+     */
+    private fun parseTxtGenreFormat(rawText: String): List<Channel> {
+        val lines = rawText.replace("\r\n", "\n").replace("\r", "\n")
+            .split("\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+        val channels = mutableListOf<Channel>()
+        var currentGroup = "Danh sách TXT"
+        var lastIdx = -1
+
+        for (line in lines) {
+            if (line.startsWith("#")) continue
+            if (line.lowercase().contains(",#genre#")) {
+                val grp = line.substringBefore(",").trim()
+                if (grp.isNotEmpty()) currentGroup = grp
+                lastIdx = -1
+                continue
+            }
+
+            if (lastIdx >= 0 && !line.contains("://") && HEX_PAIR_RE.containsMatchIn(line)) {
+                val prev = channels[lastIdx]
+                val mergedKeys = prev.clearKeys.toMutableMap()
+                HEX_PAIR_RE.findAll(line).forEach { pm ->
+                    mergedKeys[pm.groupValues[1].lowercase()] = pm.groupValues[2].lowercase()
+                }
+                channels[lastIdx] = prev.copy(licenseType = "clearkey", clearKeys = mergedKeys)
+                continue
+            }
+
+            val commaIdx = line.indexOf(',')
+            if (commaIdx > 0) {
+                val namePart = line.substring(0, commaIdx).trim()
+                val rest = line.substring(commaIdx + 1).trim()
+                val urlClean = cleanUrl(rest)
+                if (SUPPORTED_SCHEMES.any { urlClean.lowercase().startsWith(it) }) {
+                    val name = namePart.ifBlank { "Kênh ${channels.size + 1}" }
+                    channels.add(
+                        Channel(
+                            id = sha1Short("txt:${channels.size}:$name:$urlClean"),
+                            name = name,
+                            url = urlClean,
+                            chno = "${channels.size + 1}",
+                            group = currentGroup,
+                            streamType = detectStreamType(urlClean)
+                        )
+                    )
+                    lastIdx = channels.lastIndex
+                    continue
+                }
+            }
+            lastIdx = -1
+        }
         return channels
     }
 

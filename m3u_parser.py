@@ -214,9 +214,59 @@ def _parse_shorthand_blocks(raw_text: str) -> List[Channel]:
     return channels
 
 
+def _parse_txt_genre_lines(raw_text: str) -> List[Channel]:
+    """Phan tich dinh dang file .txt pho bien: 'Ten Nhom,#genre#' va 'Ten Kenh,URL'."""
+    lines = [ln.strip() for ln in raw_text.replace("\r\n", "\n").replace("\r", "\n").split("\n") if ln.strip()]
+    channels: List[Channel] = []
+    current_group = "Danh sach TXT"
+    last_channel: Optional[Channel] = None
+
+    for line in lines:
+        if line.startswith("#"):
+            continue
+        if ",#genre#" in line.lower():
+            grp = line.split(",", 1)[0].strip()
+            if grp:
+                current_group = grp
+            last_channel = None
+            continue
+
+        # Ho tro dong kid:key nam ngay duoi dong 'Ten Kenh,URL'
+        if last_channel is not None and _HEX_PAIR_RE.search(line) and "://" not in line:
+            for pm in _HEX_PAIR_RE.finditer(line):
+                last_channel.clear_keys[pm.group(1).lower()] = pm.group(2).lower()
+                last_channel.license_type = "clearkey"
+            continue
+
+        if "," in line:
+            name_part, rest = line.split(",", 1)
+            url_clean = _clean_url(rest.strip())
+            if url_clean.lower().startswith(_SUPPORTED_SCHEMES):
+                name = name_part.strip() or f"Kenh {len(channels) + 1}"
+                cid = hashlib.sha1(f"txt:{len(channels)}:{name}:{url_clean}".encode("utf-8")).hexdigest()[:12]
+                ch = Channel(
+                    id=cid,
+                    name=name,
+                    url=url_clean,
+                    chno=str(len(channels) + 1),
+                    group=current_group,
+                    stream_type=_detect_stream_type(url_clean),
+                )
+                channels.append(ch)
+                last_channel = ch
+                continue
+
+        last_channel = None
+
+    return channels
+
+
 def parse_m3u(raw_text: str) -> List[Channel]:
-    """Phan tich noi dung M3U/M3U8 hoac dinh dang rut gon (Ten + URL + kid:key)."""
+    """Phan tich noi dung M3U/M3U8, file TXT (Ten,URL / #genre#) hoac rut gon (Ten + URL + kid:key)."""
     if "#EXTINF:" not in raw_text and "#EXTM3U" not in raw_text:
+        txt_channels = _parse_txt_genre_lines(raw_text)
+        if txt_channels:
+            return txt_channels
         shorthand = _parse_shorthand_blocks(raw_text)
         if shorthand:
             return shorthand
